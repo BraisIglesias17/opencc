@@ -29,6 +29,7 @@ import com.opencc.recording.RecordingService
 import com.opencc.ui.ride.RideScreen
 import com.opencc.ui.screens.ActivityDetailScreen
 import com.opencc.ui.screens.HistoryScreen
+import com.opencc.ui.screens.MapsScreen
 import com.opencc.ui.screens.MenuScreen
 import com.opencc.ui.screens.RoutesScreen
 import com.opencc.ui.screens.SensorsScreen
@@ -43,6 +44,7 @@ sealed interface Screen {
     data object History : Screen
     data class Detail(val id: String) : Screen
     data object Routes : Screen
+    data object Maps : Screen
     data object Sensors : Screen
     data object Settings : Screen
 }
@@ -133,12 +135,14 @@ private fun AppNavigation() {
             onBack = ::pop,
             onHistory = { push(Screen.History) },
             onRoutes = { push(Screen.Routes) },
+            onMaps = { push(Screen.Maps) },
             onSensors = { push(Screen.Sensors) },
             onSettings = { push(Screen.Settings) },
         )
         Screen.History -> HistoryScreen(onBack = ::pop, onOpen = { push(Screen.Detail(it)) })
         is Screen.Detail -> ActivityDetailScreen(screen.id, onBack = ::pop)
         Screen.Routes -> RoutesScreen(onBack = ::pop)
+        Screen.Maps -> MapsScreen(onBack = ::pop)
         Screen.Sensors -> SensorsScreen(onBack = ::pop)
         Screen.Settings -> SettingsScreen(onBack = ::pop)
     }

@@ -18,12 +18,13 @@ import androidx.compose.ui.unit.sp
 import com.opencc.ui.components.ScreenHeader
 
 @Composable
-fun MenuScreen(onBack: () -> Unit, onHistory: () -> Unit, onRoutes: () -> Unit, onSensors: () -> Unit, onSettings: () -> Unit) {
+fun MenuScreen(onBack: () -> Unit, onHistory: () -> Unit, onRoutes: () -> Unit, onMaps: () -> Unit, onSensors: () -> Unit, onSettings: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("OpenCC", onBack)
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             MenuButton("Actividades", onHistory)
             MenuButton("Rutas", onRoutes)
+            MenuButton("Mapas offline", onMaps)
             MenuButton("Sensores", onSensors)
             MenuButton("Ajustes", onSettings)
         }
