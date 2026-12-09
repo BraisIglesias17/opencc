@@ -25,8 +25,13 @@ data class OfflineMap(val file: File, val sizeBytes: Long, val box: GeoBox) {
 class OfflineMaps(private val context: Context) {
     private val dir = File(context.filesDir, "maps").apply { mkdirs() }
 
-    private val _maps = MutableStateFlow(scan())
+    /** Vacío hasta el primer [refresh] (se hace en segundo plano al arrancar). */
+    private val _maps = MutableStateFlow<List<OfflineMap>>(emptyList())
     val maps: StateFlow<List<OfflineMap>> = _maps.asStateFlow()
+
+    fun refresh() {
+        _maps.value = scan()
+    }
 
     private fun scan(): List<OfflineMap> = dir.listFiles { f -> f.extension.equals("map", true) }
         .orEmpty()

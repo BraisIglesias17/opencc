@@ -9,6 +9,10 @@ import com.opencc.data.OfflineMaps
 import com.opencc.data.Ride
 import com.opencc.data.SettingsRepository
 import com.opencc.sensors.BleSensorManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.mapsforge.map.android.graphics.AndroidGraphicFactory
 import org.osmdroid.config.Configuration
 import org.osmdroid.mapsforge.MapsForgeTileSource
@@ -50,16 +54,23 @@ class OpenCCApp : Application() {
         MapsForgeTileSource.createInstance(this)
         offlineMaps = OfflineMaps(this)
         mapDownloader = MapDownloader(this, offlineMaps)
-        mapDownloader.queueInitialMaps(settings.current.mapWifiOnly)
-
-        // Un proceso nuevo nunca tiene una salida en curso: si quedó una a medias, se guarda.
-        store.recoverUnfinished()
         Ride.init(store, settings)
+
+        // Trabajo de arranque fuera del hilo principal para que la app abra rápido.
+        appScope.launch(Dispatchers.IO) {
+            // Un proceso nuevo nunca tiene una salida en curso: si quedó una a medias, se guarda.
+            store.recoverUnfinished()
+            offlineMaps.refresh()
+            mapDownloader.restore()
+            mapDownloader.queueInitialMaps(settings.current.mapWifiOnly)
+        }
 
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL_RIDE, "Grabación de actividad", NotificationManager.IMPORTANCE_LOW)
         )
     }
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     companion object {
         const val CHANNEL_RIDE = "ride"

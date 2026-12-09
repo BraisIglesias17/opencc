@@ -63,8 +63,8 @@ class MapDownloader(private val context: Context, private val offlineMaps: Offli
     private val _downloads = MutableStateFlow<List<MapDownload>>(emptyList())
     val downloads: StateFlow<List<MapDownload>> = _downloads.asStateFlow()
 
-    init {
-        // Estado inicial síncrono (consulta pequeña) para no duplicar descargas al arrancar.
+    /** Recupera el estado de las descargas pendientes (llamar en segundo plano al arrancar). */
+    fun restore() {
         if (prefs.all.isNotEmpty() && poll()) startPolling()
     }
 
