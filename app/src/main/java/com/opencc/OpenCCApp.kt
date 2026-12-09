@@ -39,6 +39,11 @@ class OpenCCApp : Application() {
             userAgentValue = "OpenCC/${BuildConfig.VERSION_NAME} (Android)"
             osmdroidBasePath = File(filesDir, "osmdroid")
             osmdroidTileCache = File(cacheDir, "osmdroid-tiles")
+            // Ajustado a móviles modestos: caché de teselas online acotada y pocos hilos.
+            tileFileSystemCacheMaxBytes = 100L * 1024 * 1024
+            tileFileSystemCacheTrimBytes = 80L * 1024 * 1024
+            tileFileSystemThreads = 2
+            tileDownloadThreads = 2
         }
         // Render de mapas vectoriales offline (Mapsforge).
         AndroidGraphicFactory.createInstance(this)

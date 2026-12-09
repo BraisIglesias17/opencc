@@ -273,8 +273,8 @@ private fun ProfilePage(ctx: FieldContext) {
 private fun MapPage(ride: RideSnapshot, hasRoute: Boolean) {
     val route by Ride.route.collectAsStateWithLifecycle()
     val version by Ride.trackVersion.collectAsStateWithLifecycle()
-    val routePts = remember(route) { route?.points?.map { LatLon(it.lat, it.lon) } }
-    val track = remember(version / 5) { Ride.trackCopy() }
+    val routePts = remember(route) { Ride.routeDisplay }
+    val track = remember(version) { Ride.trackCopy() }
     var follow by remember { mutableStateOf(true) }
     Box(Modifier.fillMaxSize()) {
         val pos = if (ride.lat != null && ride.lon != null) LatLon(ride.lat, ride.lon) else null

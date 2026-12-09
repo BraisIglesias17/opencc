@@ -44,7 +44,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.opencc.OpenCCApp
 import com.opencc.core.ActivitySummary
+import com.opencc.core.Simplify
 import com.opencc.core.TrackPoint
+import com.opencc.core.route.RoutePoint
 import com.opencc.data.ExportFormat
 import com.opencc.data.Exporter
 import com.opencc.data.LatLon
@@ -116,7 +118,9 @@ fun ActivityDetailScreen(id: String, onBack: () -> Unit) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
             Text(dateText(a.startTime), color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (points.size >= 2) {
-                val track = remember(points) { points.map { LatLon(it.lat, it.lon) } }
+                val track = remember(points) {
+                    Simplify.douglasPeucker(points.map { RoutePoint(it.lat, it.lon) }, 5.0).map { LatLon(it.lat, it.lon) }
+                }
                 OsmMap(Modifier.fillMaxWidth().height(220.dp).padding(vertical = 6.dp), track = track, follow = false)
                 val profile = remember(points) { downsample(points.mapNotNull { p -> p.altitude?.let { p.distance to it } }) }
                 ElevationProfile(profile, Modifier.fillMaxWidth().height(110.dp))

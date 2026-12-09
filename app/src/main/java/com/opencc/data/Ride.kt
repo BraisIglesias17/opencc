@@ -5,6 +5,7 @@ import android.location.Location
 import android.os.Build
 import com.opencc.core.ActivitySummary
 import com.opencc.core.AltitudeFusion
+import com.opencc.core.Geo
 import com.opencc.core.LocationSample
 import com.opencc.core.RideRecorder
 import com.opencc.core.RideSnapshot
@@ -65,13 +66,19 @@ object Ride {
     @Synchronized
     fun setRoute(fileName: String?, persist: Boolean = true) {
         val r = fileName?.let { store.loadRoute(it) }
-        _route.value = r
         tracker = r?.let { RouteTracker(it, settings.current.offRouteMeters.toDouble()) }
+        routeDisplay = tracker?.displayPoints?.map { LatLon(it.lat, it.lon) }
+        _route.value = r
         _progress.value = null
         if (persist) settings.update { it.copy(activeRoute = if (r != null) fileName else null) }
         val s = _snapshot.value
         if (tracker != null && s.lat != null && s.lon != null) _progress.value = tracker!!.update(s.lat, s.lon)
     }
+
+    /** Puntos simplificados de la ruta activa para dibujar en el mapa. */
+    @Volatile
+    var routeDisplay: List<LatLon>? = null
+        private set
 
     fun trackCopy(): List<LatLon> = synchronized(track) { ArrayList(track) }
 
@@ -100,8 +107,15 @@ object Ride {
         val point = recorder.onLocation(sample)
         if (point != null) {
             store.append(point)
-            synchronized(track) { track += LatLon(point.lat, point.lon) }
-            _trackVersion.value++
+            // Para el mapa solo se guardan puntos separados al menos 10 m: menos memoria y render.
+            val added = synchronized(track) {
+                val lastShown = track.lastOrNull()
+                if (lastShown == null || Geo.distance(lastShown.lat, lastShown.lon, point.lat, point.lon) >= 10.0) {
+                    track += LatLon(point.lat, point.lon)
+                    true
+                } else false
+            }
+            if (added) _trackVersion.value++
         }
         tracker?.let { _progress.value = it.update(loc.latitude, loc.longitude) }
         publish()
