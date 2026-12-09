@@ -62,7 +62,7 @@ class ActivityStore(root: File) {
         if (!hasUnfinished()) return null
         closeWriter()
         val points = readCsv(currentCsv)
-        if (points.size < 2) {
+        if (points.size < 2 || points.last().distance < 10.0) {
             discardCurrent()
             return null
         }
