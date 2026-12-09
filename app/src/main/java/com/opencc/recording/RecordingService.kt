@@ -15,6 +15,8 @@ import android.hardware.SensorManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.location.OnNmeaMessageListener
+import android.os.Handler
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
@@ -58,6 +60,7 @@ class RecordingService : LifecycleService(), SensorEventListener {
         @Deprecated("API < 29")
         override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
     }
+    private val nmeaListener = OnNmeaMessageListener { message, _ -> Ride.onNmea(message) }
 
     override fun onCreate() {
         super.onCreate()
@@ -68,9 +71,9 @@ class RecordingService : LifecycleService(), SensorEventListener {
         locationManager = getSystemService(LocationManager::class.java)
         sensorManager = getSystemService(SensorManager::class.java)
         startLocation()
-        sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE)?.let {
-            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
-        }
+        val barometer = sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE)
+        Ride.setBarometerAvailable(barometer != null)
+        barometer?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
 
         val ble = app.ble
         ble.onUpdate = { Ride.onSensors(ble.values()) }
@@ -118,6 +121,8 @@ class RecordingService : LifecycleService(), SensorEventListener {
         if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
             locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, locationListener, Looper.getMainLooper())
         }
+        // Sentencias NMEA: de la GGA se saca la separación del geoide para la altitud real.
+        locationManager.addNmeaListener(nmeaListener, Handler(Looper.getMainLooper()))
     }
 
     override fun onSensorChanged(event: SensorEvent) {
@@ -175,6 +180,7 @@ class RecordingService : LifecycleService(), SensorEventListener {
 
     override fun onDestroy() {
         locationManager.removeUpdates(locationListener)
+        locationManager.removeNmeaListener(nmeaListener)
         sensorManager.unregisterListener(this)
         app.ble.onUpdate = null
         app.ble.disconnectAll()

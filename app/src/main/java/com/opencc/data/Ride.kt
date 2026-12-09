@@ -6,6 +6,7 @@ import android.os.Build
 import com.opencc.core.ActivitySummary
 import com.opencc.core.AltitudeFusion
 import com.opencc.core.Geo
+import com.opencc.core.Nmea
 import com.opencc.core.LocationSample
 import com.opencc.core.RideRecorder
 import com.opencc.core.RideSnapshot
@@ -50,6 +51,24 @@ object Ride {
 
     val hasBarometer: Boolean get() = fusion.hasBarometer
 
+    /** Separación del geoide (m) leída de las sentencias NMEA GGA del chip GPS. */
+    @Volatile
+    var geoidSeparation: Double? = null
+        private set
+
+    fun onNmea(sentence: String) {
+        Nmea.ggaGeoidSeparation(sentence)?.let { geoidSeparation = it }
+    }
+
+    /** El servicio indica si el móvil tiene barómetro: sin él, el umbral de desnivel es mayor. */
+    @Volatile
+    private var barometerAvailable = false
+
+    fun setBarometerAvailable(available: Boolean) {
+        barometerAvailable = available
+        applySettings(settings.current)
+    }
+
     fun init(store: ActivityStore, settings: SettingsRepository) {
         this.store = store
         this.settings = settings
@@ -59,7 +78,7 @@ object Ride {
 
     @Synchronized
     fun applySettings(s: AppSettings) {
-        recorder.config = s.recorderConfig()
+        recorder.config = s.recorderConfig().copy(elevationThreshold = if (barometerAvailable) 2.0 else 5.0)
         tracker?.offRouteThreshold = s.offRouteMeters.toDouble()
     }
 
@@ -86,19 +105,21 @@ object Ride {
     fun onLocation(loc: Location) {
         val gpsAlt: Double? = when {
             Build.VERSION.SDK_INT >= 34 && loc.hasMslAltitude() -> loc.mslAltitudeMeters
-            loc.hasAltitude() -> loc.altitude
+            // Altura elipsoidal → nivel del mar con la separación del geoide que da el propio chip.
+            loc.hasAltitude() -> loc.altitude - (geoidSeparation ?: 0.0)
             else -> null
         }
         val vAcc = if (loc.hasVerticalAccuracy()) loc.verticalAccuracyMeters.toDouble() else null
         gpsAlt?.let {
             fusion.onGps(it, vAcc)
-            smoothedGpsAlt = smoothedGpsAlt?.let { s -> s + 0.2 * (it - s) } ?: it
+            // Sin barómetro la altitud GPS es ruidosa (±10 m): se suaviza más.
+            smoothedGpsAlt = smoothedGpsAlt?.let { s -> s + 0.1 * (it - s) } ?: it
         }
         val sample = LocationSample(
             time = System.currentTimeMillis(),
             lat = loc.latitude,
             lon = loc.longitude,
-            altitude = fusion.altitude(gpsAlt),
+            altitude = if (fusion.hasBarometer) fusion.altitude(gpsAlt) else smoothedGpsAlt,
             gainAltitude = fusion.barometricAltitude ?: smoothedGpsAlt,
             speed = if (loc.hasSpeed()) loc.speed.toDouble() else null,
             accuracy = if (loc.hasAccuracy()) loc.accuracy.toDouble() else null,
