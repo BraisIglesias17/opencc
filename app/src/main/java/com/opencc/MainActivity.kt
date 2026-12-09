@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,9 +71,12 @@ class MainActivity : ComponentActivity() {
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
             OpenCCTheme(dark = settings.darkTheme) {
-                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
-                    LocationPermissionBanner(onGranted = { RecordingService.start(this@MainActivity) })
-                    Box(Modifier.weight(1f)) { AppNavigation() }
+                // Surface fija el color de contenido: sin ella los textos sin color explícito salen negros.
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                        LocationPermissionBanner(onGranted = { RecordingService.start(this@MainActivity) })
+                        Box(Modifier.weight(1f)) { AppNavigation() }
+                    }
                 }
             }
         }
