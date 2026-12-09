@@ -3,6 +3,7 @@ package com.opencc.data
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import com.opencc.core.maps.CatalogMap
 import com.opencc.core.maps.CoverageResult
 import com.opencc.core.maps.MapCoverage
@@ -23,14 +24,24 @@ import java.io.File
 /** Mapas que se precargan al instalar la app: Galicia (incluye Ourense) y Madrid. */
 val INITIAL_MAPS = setOf("europe/spain/galicia.map", "europe/spain/madrid.map")
 
+enum class DownloadState(val label: String) {
+    QUEUED("En cola"),
+    RUNNING("Descargando"),
+    WAITING_WIFI("Esperando WiFi"),
+    WAITING_NETWORK("Esperando conexión"),
+    RETRYING("Error de red, reintentando…"),
+    FAILED("La descarga ha fallado"),
+}
+
 data class MapDownload(
     val id: Long,
     val map: CatalogMap,
     val downloaded: Long = 0,
     val total: Long = map.size,
-    val waitingForWifi: Boolean = false,
-    val failed: Boolean = false,
+    val state: DownloadState = DownloadState.QUEUED,
+    val reason: Int = 0,
 ) {
+    val failed: Boolean get() = state == DownloadState.FAILED
     val progress: Float get() = if (total > 0) downloaded.toFloat() / total else 0f
 }
 
@@ -53,7 +64,8 @@ class MapDownloader(private val context: Context, private val offlineMaps: Offli
     val downloads: StateFlow<List<MapDownload>> = _downloads.asStateFlow()
 
     init {
-        if (prefs.all.isNotEmpty()) startPolling()
+        // Estado inicial síncrono (consulta pequeña) para no duplicar descargas al arrancar.
+        if (prefs.all.isNotEmpty() && poll()) startPolling()
     }
 
     /** Mapas que faltan para tener la ruta entera offline (descontando instalados y en descarga). */
@@ -71,14 +83,31 @@ class MapDownloader(private val context: Context, private val offlineMaps: Offli
     }
 
     /**
-     * La primera vez que se abre la app pone en cola los mapas iniciales ([INITIAL_MAPS]).
+     * Pone en cola los mapas iniciales ([INITIAL_MAPS]) que aún no se hayan instalado nunca.
      * El resto de regiones se descargan bajo demanda (rutas o pantalla de mapas).
      */
     fun queueInitialMaps(wifiOnly: Boolean) {
         val flags = context.getSharedPreferences("map_flags", Context.MODE_PRIVATE)
-        if (flags.getBoolean("initialQueued", false)) return
-        catalog.filter { it.path in INITIAL_MAPS }.forEach { start(it, wifiOnly) }
-        flags.edit().putBoolean("initialQueued", true).apply()
+        val installed = offlineMaps.maps.value.map { it.file.name }.toSet()
+        for (m in catalog.filter { it.path in INITIAL_MAPS }) {
+            val key = "initial:" + m.path
+            if (m.fileName in installed) {
+                flags.edit().putBoolean(key, true).apply()
+            } else if (!flags.getBoolean(key, false)) {
+                // Se reintenta en cada arranque hasta que el mapa quede instalado una vez.
+                val existing = _downloads.value.firstOrNull { it.map.path == m.path }
+                when {
+                    existing == null -> start(m, wifiOnly)
+                    existing.failed -> retry(existing, wifiOnly)
+                }
+            }
+        }
+    }
+
+    /** Cancela y vuelve a lanzar una descarga (p. ej. tras un fallo de red o de certificado). */
+    fun retry(download: MapDownload, wifiOnly: Boolean) {
+        cancel(download)
+        start(download.map, wifiOnly)
     }
 
     fun isQueued(map: CatalogMap) = _downloads.value.any { it.map.path == map.path && !it.failed }
@@ -96,6 +125,10 @@ class MapDownloader(private val context: Context, private val offlineMaps: Offli
         prefs.edit().putString(id.toString(), map.path).apply()
         _downloads.value = _downloads.value + MapDownload(id, map)
         startPolling()
+    }
+
+    companion object {
+        private const val TAG = "OpenCC-maps"
     }
 
     fun cancel(download: MapDownload) {
@@ -137,18 +170,26 @@ class MapDownloader(private val context: Context, private val offlineMaps: Offli
                     DownloadManager.STATUS_SUCCESSFUL -> {
                         prefs.edit().remove(key).apply()
                         val part = File(context.getExternalFilesDir(OfflineMaps.DOWNLOAD_DIR), map.fileName + ".part")
-                        offlineMaps.install(part, map.fileName)
+                        if (offlineMaps.install(part, map.fileName)) {
+                            context.getSharedPreferences("map_flags", Context.MODE_PRIVATE)
+                                .edit().putBoolean("initial:" + map.path, true).apply()
+                        }
                     }
-                    DownloadManager.STATUS_FAILED -> {
-                        prefs.edit().remove(key).apply()
-                        dm.remove(id)
-                        result += MapDownload(id, map, done, total, failed = true)
+                    else -> {
+                        val state = when (status) {
+                            DownloadManager.STATUS_FAILED -> DownloadState.FAILED
+                            DownloadManager.STATUS_RUNNING -> DownloadState.RUNNING
+                            DownloadManager.STATUS_PAUSED -> when (reason) {
+                                DownloadManager.PAUSED_QUEUED_FOR_WIFI -> DownloadState.WAITING_WIFI
+                                DownloadManager.PAUSED_WAITING_FOR_NETWORK -> DownloadState.WAITING_NETWORK
+                                else -> DownloadState.RETRYING
+                            }
+                            else -> DownloadState.QUEUED
+                        }
+                        // Los fallos se quedan en la lista (persistidos) hasta reintentar o quitar.
+                        Log.i(TAG, "${map.path}: estado=$state status=$status reason=$reason $done/$total")
+                        result += MapDownload(id, map, done, total, state, reason)
                     }
-                    else -> result += MapDownload(
-                        id, map, done, total,
-                        waitingForWifi = status == DownloadManager.STATUS_PAUSED &&
-                            reason == DownloadManager.PAUSED_QUEUED_FOR_WIFI,
-                    )
                 }
             }
         }

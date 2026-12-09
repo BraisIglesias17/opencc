@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opencc.OpenCCApp
 import com.opencc.core.maps.CatalogMap
+import com.opencc.data.DownloadState
 import com.opencc.data.OfflineMap
 import com.opencc.ui.components.ScreenHeader
 import com.opencc.ui.theme.Bad
@@ -96,15 +97,19 @@ fun MapsScreen(onBack: () -> Unit) {
                 Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)).padding(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(d.map.displayName, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        if (d.state != DownloadState.RUNNING) {
+                            TextButton(onClick = { app.mapDownloader.retry(d, settings.mapWifiOnly) }) { Text("Reintentar") }
+                        }
                         TextButton(onClick = { app.mapDownloader.cancel(d) }) { Text(if (d.failed) "Quitar" else "Cancelar") }
                     }
-                    when {
-                        d.failed -> Text("La descarga ha fallado", color = Bad, fontSize = 12.sp)
-                        d.waitingForWifi -> Text("Esperando WiFi · ${formatBytes(d.total)}", fontSize = 12.sp)
-                        else -> {
-                            LinearProgressIndicator(progress = { d.progress }, modifier = Modifier.fillMaxWidth())
-                            Text("${formatBytes(d.downloaded)} / ${formatBytes(d.total)}", fontSize = 12.sp)
-                        }
+                    LinearProgressIndicator(progress = { d.progress }, modifier = Modifier.fillMaxWidth())
+                    Text(
+                        "${d.state.label} · ${formatBytes(d.downloaded)} / ${formatBytes(d.total)}",
+                        fontSize = 12.sp,
+                        color = if (d.failed || d.state == DownloadState.RETRYING) Bad else MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (d.failed || d.state == DownloadState.RETRYING) {
+                        Text("Comprueba la conexión y que la fecha y hora del móvil sean correctas.", fontSize = 11.sp)
                     }
                 }
             }
