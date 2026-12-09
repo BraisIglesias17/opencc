@@ -69,9 +69,19 @@ data class RouteProgress(
  * (para manejar rutas que se cruzan o van y vuelven por el mismo camino) y solo hace
  * una búsqueda global si se ha perdido.
  */
-class RouteTracker(val route: Route, var offRouteThreshold: Double = 50.0) {
+class RouteTracker(
+    val route: Route,
+    var offRouteThreshold: Double = 50.0,
+    /** Cada cuántas llamadas se repite la búsqueda global estando fuera de ruta (ahorra CPU). */
+    private val globalSearchEvery: Int = 10,
+) {
     private var lastIndex = -1
     private var lastAlong = 0.0
+    private var callsSinceGlobal = Int.MAX_VALUE / 2
+    private var lastProgress: RouteProgress? = null
+
+    /** Ruta simplificada para dibujar en el mapa (tolerancia 5 m). */
+    val displayPoints: List<RoutePoint> by lazy { com.opencc.core.Simplify.douglasPeucker(route.points, 5.0) }
 
     fun update(lat: Double, lon: Double): RouteProgress {
         val pts = route.points
@@ -107,7 +117,9 @@ class RouteTracker(val route: Route, var offRouteThreshold: Double = 50.0) {
         if (lastIndex >= 0) {
             scan((lastIndex - 5).coerceAtLeast(0), (lastIndex + 300).coerceAtMost(pts.size - 1), true)
         }
-        if (best < 0 || bestDist > offRouteThreshold) {
+        callsSinceGlobal++
+        if ((best < 0 || bestDist > offRouteThreshold) && (lastIndex < 0 || callsSinceGlobal >= globalSearchEvery)) {
+            callsSinceGlobal = 0
             val localBest = best
             val localDist = bestDist
             val localT = bestT
@@ -118,6 +130,7 @@ class RouteTracker(val route: Route, var offRouteThreshold: Double = 50.0) {
                 best = localBest; bestDist = localDist; bestT = localT
             }
         }
+        if (best < 0) return lastProgress!!
         lastIndex = best
         val segLen = route.cumulativeDistance[best + 1] - route.cumulativeDistance[best]
         val along = route.cumulativeDistance[best] + bestT * segLen
@@ -129,11 +142,13 @@ class RouteTracker(val route: Route, var offRouteThreshold: Double = 50.0) {
             remainingAscent = route.totalAscent - route.ascentAt(along),
             offRoute = bestDist > offRouteThreshold,
             segmentIndex = best,
-        )
+        ).also { lastProgress = it }
     }
 
     fun reset() {
         lastIndex = -1
         lastAlong = 0.0
+        callsSinceGlobal = Int.MAX_VALUE / 2
+        lastProgress = null
     }
 }
