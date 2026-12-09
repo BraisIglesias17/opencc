@@ -50,6 +50,7 @@ class OpenCCApp : Application() {
         MapsForgeTileSource.createInstance(this)
         offlineMaps = OfflineMaps(this)
         mapDownloader = MapDownloader(this, offlineMaps)
+        mapDownloader.queueInitialMaps(settings.current.mapWifiOnly)
 
         // Un proceso nuevo nunca tiene una salida en curso: si quedó una a medias, se guarda.
         store.recoverUnfinished()

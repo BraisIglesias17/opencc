@@ -20,6 +20,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/** Mapas que se precargan al instalar la app: Galicia (incluye Ourense) y Madrid. */
+val INITIAL_MAPS = setOf("europe/spain/galicia.map", "europe/spain/madrid.map")
+
 data class MapDownload(
     val id: Long,
     val map: CatalogMap,
@@ -65,6 +68,17 @@ class MapDownloader(private val context: Context, private val offlineMaps: Offli
         val c = coverage(route)
         c.missing.forEach { start(it, wifiOnly) }
         return c
+    }
+
+    /**
+     * La primera vez que se abre la app pone en cola los mapas iniciales ([INITIAL_MAPS]).
+     * El resto de regiones se descargan bajo demanda (rutas o pantalla de mapas).
+     */
+    fun queueInitialMaps(wifiOnly: Boolean) {
+        val flags = context.getSharedPreferences("map_flags", Context.MODE_PRIVATE)
+        if (flags.getBoolean("initialQueued", false)) return
+        catalog.filter { it.path in INITIAL_MAPS }.forEach { start(it, wifiOnly) }
+        flags.edit().putBoolean("initialQueued", true).apply()
     }
 
     fun isQueued(map: CatalogMap) = _downloads.value.any { it.map.path == map.path && !it.failed }
