@@ -72,4 +72,4 @@ Las actividades se guardan en el almacenamiento privado de la app (`activities/*
 
 ## Licencia
 
-Pendiente de elegir. Mapas © colaboradores de OpenStreetMap.
+[GPL-3.0](LICENSE). Mapas © colaboradores de OpenStreetMap.
