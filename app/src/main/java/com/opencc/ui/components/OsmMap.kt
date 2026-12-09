@@ -4,12 +4,21 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.opencc.OpenCCApp
 import com.opencc.data.LatLon
+import org.mapsforge.map.rendertheme.InternalRenderTheme
+import org.osmdroid.mapsforge.MapsForgeTileProvider
+import org.osmdroid.mapsforge.MapsForgeTileSource
+import org.osmdroid.tileprovider.MapTileProviderBasic
+import org.osmdroid.tileprovider.util.SimpleRegisterReceiver
 import com.opencc.ui.theme.RouteColor
 import com.opencc.ui.theme.TrackColor
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
@@ -35,6 +44,10 @@ fun OsmMap(
     zoom: Double = 16.0,
 ) {
     val context = LocalContext.current
+    val app = OpenCCApp.instance
+    val settings by app.settings.settings.collectAsStateWithLifecycle()
+    val offlineMaps by app.offlineMaps.maps.collectAsStateWithLifecycle()
+    val useOffline = settings.offlineMaps && offlineMaps.isNotEmpty()
     val map = remember {
         MapView(context).apply {
             setTileSource(TileSourceFactory.MAPNIK)
@@ -47,9 +60,32 @@ fun OsmMap(
     }
     val holder = remember { OverlayHolder() }
 
+    // Fuente de teselas: mapas Mapsforge locales u OpenStreetMap online.
+    LaunchedEffect(useOffline, offlineMaps) {
+        val old = holder.offlineSource
+        if (useOffline) {
+            val source = MapsForgeTileSource.createFromFiles(
+                offlineMaps.map { it.file }.toTypedArray(),
+                InternalRenderTheme.DEFAULT, // el tema más ligero de renderizar
+                "default",
+            )
+            map.setTileProvider(MapsForgeTileProvider(SimpleRegisterReceiver(context), source, null))
+            holder.offlineSource = source
+        } else {
+            map.setTileProvider(MapTileProviderBasic(context, TileSourceFactory.MAPNIK))
+            holder.offlineSource = null
+        }
+        old?.dispose()
+        map.invalidate()
+    }
+
     DisposableEffect(Unit) {
         map.onResume()
-        onDispose { map.onPause(); map.onDetach() }
+        onDispose {
+            map.onPause()
+            map.onDetach()
+            holder.offlineSource?.dispose()
+        }
     }
 
     AndroidView(factory = { map }, modifier = modifier) { m ->
@@ -58,6 +94,7 @@ fun OsmMap(
 }
 
 private class OverlayHolder {
+    var offlineSource: MapsForgeTileSource? = null
     private var routeLine: Polyline? = null
     private var routeRef: List<LatLon>? = null
     private var trackLine: Polyline? = null

@@ -18,6 +18,12 @@ data class AppSettings(
     val keepScreenOn: Boolean = true,
     val offRouteAlert: Boolean = true,
     val offRouteMeters: Int = 50,
+    /** Usar mapas offline (Mapsforge) cuando haya alguno instalado. */
+    val offlineMaps: Boolean = true,
+    /** Descargar automáticamente el mapa offline que necesite cada ruta importada. */
+    val mapAutoDownload: Boolean = true,
+    /** Descargar mapas solo con WiFi. */
+    val mapWifiOnly: Boolean = true,
     val pages: List<DataPage> = DEFAULT_PAGES,
     val activeRoute: String? = null,
     val sensors: Set<String> = emptySet(),
@@ -53,6 +59,9 @@ class SettingsRepository(context: Context) {
             keepScreenOn = prefs.getBoolean("keepScreenOn", d.keepScreenOn),
             offRouteAlert = prefs.getBoolean("offRouteAlert", d.offRouteAlert),
             offRouteMeters = prefs.getInt("offRouteMeters", d.offRouteMeters),
+            offlineMaps = prefs.getBoolean("offlineMaps", d.offlineMaps),
+            mapAutoDownload = prefs.getBoolean("mapAutoDownload", d.mapAutoDownload),
+            mapWifiOnly = prefs.getBoolean("mapWifiOnly", d.mapWifiOnly),
             pages = prefs.getString("pages", null)?.let(::decodePages) ?: d.pages,
             activeRoute = prefs.getString("activeRoute", null),
             sensors = prefs.getStringSet("sensors", null)?.toSet() ?: d.sensors,
@@ -69,6 +78,9 @@ class SettingsRepository(context: Context) {
             .putBoolean("keepScreenOn", s.keepScreenOn)
             .putBoolean("offRouteAlert", s.offRouteAlert)
             .putInt("offRouteMeters", s.offRouteMeters)
+            .putBoolean("offlineMaps", s.offlineMaps)
+            .putBoolean("mapAutoDownload", s.mapAutoDownload)
+            .putBoolean("mapWifiOnly", s.mapWifiOnly)
             .putString("pages", encodePages(s.pages))
             .putString("activeRoute", s.activeRoute)
             .putStringSet("sensors", s.sensors)

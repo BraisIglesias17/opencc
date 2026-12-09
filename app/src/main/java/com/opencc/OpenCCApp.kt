@@ -4,10 +4,14 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import com.opencc.data.ActivityStore
+import com.opencc.data.MapDownloader
+import com.opencc.data.OfflineMaps
 import com.opencc.data.Ride
 import com.opencc.data.SettingsRepository
 import com.opencc.sensors.BleSensorManager
+import org.mapsforge.map.android.graphics.AndroidGraphicFactory
 import org.osmdroid.config.Configuration
+import org.osmdroid.mapsforge.MapsForgeTileSource
 import java.io.File
 
 class OpenCCApp : Application() {
@@ -16,6 +20,10 @@ class OpenCCApp : Application() {
     lateinit var settings: SettingsRepository
         private set
     lateinit var ble: BleSensorManager
+        private set
+    lateinit var offlineMaps: OfflineMaps
+        private set
+    lateinit var mapDownloader: MapDownloader
         private set
 
     override fun onCreate() {
@@ -32,6 +40,11 @@ class OpenCCApp : Application() {
             osmdroidBasePath = File(filesDir, "osmdroid")
             osmdroidTileCache = File(cacheDir, "osmdroid-tiles")
         }
+        // Render de mapas vectoriales offline (Mapsforge).
+        AndroidGraphicFactory.createInstance(this)
+        MapsForgeTileSource.createInstance(this)
+        offlineMaps = OfflineMaps(this)
+        mapDownloader = MapDownloader(this, offlineMaps)
 
         // Un proceso nuevo nunca tiene una salida en curso: si quedó una a medias, se guarda.
         store.recoverUnfinished()
