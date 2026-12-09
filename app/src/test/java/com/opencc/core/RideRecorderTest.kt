@@ -58,6 +58,25 @@ class RideRecorderTest {
     }
 
     @Test
+    fun zeroReportedSpeedWhileMovingUsesDerivedSpeed() {
+        val r = RideRecorder()
+        r.start(0)
+        for (i in 0..20) r.onLocation(sample(i, i, speed = 0.0))
+        val s = r.snapshot()
+        assertEquals(20 * 11.12, s.distance, 3.0)
+        assertEquals(11.1, s.speed!!, 0.5)
+    }
+
+    @Test
+    fun staleFixJumpIsNotCounted() {
+        val r = RideRecorder()
+        r.start(0)
+        r.onLocation(sample(0, 500)) // posición obsoleta ~5.5 km más allá
+        for (i in 1..11) r.onLocation(sample(i, i))
+        assertEquals(10 * 11.12, r.snapshot().distance, 2.0)
+    }
+
+    @Test
     fun badAccuracyIsIgnored() {
         val r = RideRecorder()
         r.start(0)

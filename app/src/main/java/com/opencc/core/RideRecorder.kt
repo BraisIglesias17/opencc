@@ -16,6 +16,8 @@ data class RecorderConfig(
     val autoLapDistance: Double = 0.0,
     /** Umbral de histéresis del desnivel (m). */
     val elevationThreshold: Double = 3.0,
+    /** Saltos de posición que implican más de esta velocidad (m/s) se descartan (fijos obsoletos). */
+    val maxPlausibleSpeed: Double = 35.0,
 )
 
 /** Muestra de localización ya preparada (altitud fusionada). */
@@ -217,13 +219,20 @@ class RideRecorder(var config: RecorderConfig = RecorderConfig()) {
      * Procesa una localización. Devuelve el punto a guardar si se está grabando, o null.
      */
     fun onLocation(s: LocationSample): TrackPoint? {
-        lastFix = s
         s.altitude?.let { altitude = it }
         val sensorSpeed = sensors.speed
-        val prev = last
-        val gpsSpeed = s.speed ?: prev?.let {
+        val prev = lastFix
+        val derived = prev?.let {
             val dt = (s.time - it.time) / 1000.0
-            if (dt > 0) Geo.distance(it.lat, it.lon, s.lat, s.lon) / dt else null
+            if (dt in 0.5..10.0) Geo.distance(it.lat, it.lon, s.lat, s.lon) / dt else null
+        }?.takeIf { it <= config.maxPlausibleSpeed }
+        // Algunos receptores informan velocidad 0 aunque la posición avance: en ese caso,
+        // si el fijo es preciso, se usa la velocidad calculada por desplazamiento.
+        val reliableFix = (s.accuracy ?: 0.0) <= 15.0
+        val gpsSpeed = when {
+            s.speed == null -> derived
+            derived != null && reliableFix && s.speed < config.autoPauseSpeed && derived > 2.5 * config.autoPauseSpeed -> derived
+            else -> s.speed
         }
         val rawSpeed = sensorSpeed ?: gpsSpeed
         speed = when {
@@ -231,6 +240,8 @@ class RideRecorder(var config: RecorderConfig = RecorderConfig()) {
             speed == null -> rawSpeed
             else -> speed!! + 0.6 * (rawSpeed - speed!!)
         }
+        lastFix = s
+        val prevRecorded = last
 
         if (status != RideStatus.RECORDING) return null
         now = max(now, s.time)
@@ -240,10 +251,11 @@ class RideRecorder(var config: RecorderConfig = RecorderConfig()) {
         val moving = !config.autoPause || currentSpeed >= config.autoPauseSpeed
         autoPaused = !moving
 
-        if (prev != null) {
-            val dtMs = s.time - prev.time
-            if (dtMs > 0 && moving) {
-                val d = Geo.distance(prev.lat, prev.lon, s.lat, s.lon)
+        if (prevRecorded != null) {
+            val dtMs = s.time - prevRecorded.time
+            val d = Geo.distance(prevRecorded.lat, prevRecorded.lon, s.lat, s.lon)
+            val jump = dtMs > 0 && d / (dtMs / 1000.0) > config.maxPlausibleSpeed
+            if (dtMs > 0 && moving && !jump) {
                 distance += d
                 movingMs += dtMs
                 lap.movingMs += dtMs
