@@ -104,6 +104,17 @@ fun RideScreen(onMenu: () -> Unit, onSaved: (ActivitySummary) -> Unit) {
                 else -> MapPage(ride, route != null)
             }
         }
+        val activeRoute = route
+        if (ride.status == RideStatus.IDLE && activeRoute != null) {
+            // Antes de empezar se puede quitar la ruta para hacer una salida libre.
+            Row(
+                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(start = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Ruta: ${activeRoute.name}", fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                TextButton(onClick = { Ride.setRoute(null) }) { Text("Salida libre") }
+            }
+        }
         PageDots(pageCount, pager.currentPage, if (pager.currentPage < pages.size) pages[pager.currentPage].title else if (pager.currentPage == pages.size) "Perfil" else "Mapa")
         ControlBar(
             status = ride.status,
