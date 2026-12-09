@@ -19,7 +19,16 @@ rutas GPX y exportación a GPX/TCX.
 - **Rutas GPX**: importa desde el selector de ficheros o abriendo un `.gpx` desde otra app.
   Muestra la ruta en el mapa, el perfil de elevación con tu posición, la distancia y el
   desnivel restantes, el tiempo estimado y un aviso (vibración + pitido) si te sales.
-- **Mapa** OpenStreetMap con la ruta, el track grabado y la posición.
+- **Salida libre**: sin ruta, graba como cualquier ciclocomputador (botón «Salida libre» para
+  quitar la ruta activa antes de empezar).
+- **Mapas offline** (Mapsforge, vectoriales, renderizados en el móvil): al importar una ruta
+  se descarga solo la región más pequeña que la cubre (p. ej. Galicia, 87 MB), por WiFi y con
+  el gestor de descargas del sistema. En el primer arranque se precargan Galicia (Ourense) y
+  Madrid. También se pueden buscar regiones o importar ficheros `.map`.
+- **Mapa** con la ruta, el track grabado y la posición; usa OpenStreetMap online si no hay
+  mapa offline.
+- **Optimizado para móviles modestos**: caché de teselas acotada a 100 MB, pocos hilos de
+  render, rutas y tracks simplificados para dibujar, búsqueda de ruta con ventana local.
 - **Historial** con mapa, perfil, estadísticas y vueltas de cada actividad.
 - **Exportación** a GPX (con pulso, cadencia y potencia) y TCX (con vueltas), compartible
   con Strava, Garmin Connect, Drive, email…
@@ -52,12 +61,15 @@ Requiere JDK 17+ y el Android SDK (platform 35).
 
 ```
 app/src/main/java/com/opencc/
-├── core/        Lógica pura y testeada: métricas, desnivel, rutas, GPX/TCX, BLE
+├── core/        Lógica pura y testeada: métricas, desnivel, rutas, GPX/TCX, BLE, mapas
 ├── data/        Estado de la salida, almacenamiento, ajustes y exportación
 ├── recording/   Servicio en primer plano (GPS, barómetro, sensores, avisos)
 ├── sensors/     Conexión Bluetooth LE
 └── ui/          Interfaz Jetpack Compose
 ```
+
+El catálogo de regiones (`app/src/main/assets/map_catalog.json`) se regenera con
+`python3 tools/generate_map_catalog.py`.
 
 Las actividades se guardan en el almacenamiento privado de la app (`activities/*.csv` +
 `*.json`) y las rutas en `routes/*.gpx`.
@@ -65,7 +77,6 @@ Las actividades se guardan en el almacenamiento privado de la app (`activities/*
 ## Próximos pasos
 
 - Exportación FIT y subida directa a Strava.
-- Mapas offline descargables por zona.
 - Indicaciones de giro (turn-by-turn) y aviso de próxima subida.
 - Zonas de pulso/potencia y alertas configurables.
 - Sensores ANT+ (requiere hardware compatible).
