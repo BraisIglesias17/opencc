@@ -18,7 +18,11 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8: código optimizado, mucho más rápido que debug (sobre todo Compose).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            // Firma de depuración para poder instalarla en pruebas; para publicar, usar una clave propia.
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
