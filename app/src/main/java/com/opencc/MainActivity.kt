@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.opencc.recording.RecordingService
+import com.opencc.ui.components.LocationPermissionBanner
 import com.opencc.ui.ride.RideScreen
 import com.opencc.ui.screens.ActivityDetailScreen
 import com.opencc.ui.screens.HistoryScreen
@@ -68,8 +70,9 @@ class MainActivity : ComponentActivity() {
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
             OpenCCTheme(dark = settings.darkTheme) {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
-                    AppNavigation()
+                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
+                    LocationPermissionBanner(onGranted = { RecordingService.start(this@MainActivity) })
+                    Box(Modifier.weight(1f)) { AppNavigation() }
                 }
             }
         }
