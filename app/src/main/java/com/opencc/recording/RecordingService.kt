@@ -12,11 +12,13 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
+import android.os.Bundle
 import android.os.Looper
 import android.os.PowerManager
 import android.os.VibrationEffect
@@ -47,7 +49,15 @@ class RecordingService : LifecycleService(), SensorEventListener {
     private var wakeLock: PowerManager.WakeLock? = null
     private var tone: ToneGenerator? = null
 
-    private val locationListener = LocationListener { Ride.onLocation(it) }
+    // Implementación completa: en Android < 11 estos métodos son abstractos y una lambda
+    // provoca un AbstractMethodError (cierre de la app) al desactivar la ubicación.
+    private val locationListener = object : LocationListener {
+        override fun onLocationChanged(location: Location) = Ride.onLocation(location)
+        override fun onProviderEnabled(provider: String) = Unit
+        override fun onProviderDisabled(provider: String) = Unit
+        @Deprecated("API < 29")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+    }
 
     override fun onCreate() {
         super.onCreate()
