@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -93,7 +94,8 @@ fun OsmMap(
         }
     }
 
-    AndroidView(factory = { map }, modifier = modifier) { m ->
+    // clipToBounds: sin él, el MapView pinta fuera de su hueco y tapa la barra superior.
+    AndroidView(factory = { map }, modifier = modifier.clipToBounds()) { m ->
         holder.update(m, route, track, position, follow)
     }
 }
