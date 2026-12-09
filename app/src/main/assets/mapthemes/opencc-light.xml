@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Tema ligero de OpenCC para Mapsforge, pensado para ciclismo y móviles modestos:
+  sin textos, sin iconos y sin edificios (lo más costoso de renderizar). Solo agua,
+  vegetación, zonas urbanas, vías (con carriles bici, pistas y senderos) y ferrocarril.
+-->
+<rendertheme xmlns="http://mapsforge.org/renderTheme"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://mapsforge.org/renderTheme https://raw.githubusercontent.com/mapsforge/mapsforge/master/resources/renderTheme.xsd"
+    version="6" map-background="#F2EFE9" map-background-outside="#DCDCDC">
+
+    <!-- Mar y costa -->
+    <rule e="way" k="natural" v="issea|sea">
+        <area fill="#AAD3DF" />
+    </rule>
+    <rule e="way" k="natural" v="nosea">
+        <area fill="#F2EFE9" stroke="#F2EFE9" stroke-width="0.50" />
+    </rule>
+
+    <!-- Áreas -->
+    <rule e="way" k="*" v="*" closed="yes">
+        <rule e="way" k="landuse" v="residential|retail|commercial|industrial" zoom-min="11">
+            <area fill="#E2DED6" />
+        </rule>
+        <rule e="way" k="landuse" v="forest" zoom-min="9">
+            <area fill="#C5DDB0" />
+        </rule>
+        <rule e="way" k="natural" v="wood|scrub" zoom-min="9">
+            <area fill="#C5DDB0" />
+        </rule>
+        <rule e="way" k="leisure" v="park|nature_reserve" zoom-min="12">
+            <area fill="#D2E9C2" />
+        </rule>
+        <rule e="way" k="landuse" v="meadow|grass|farmland|vineyard|orchard" zoom-min="12">
+            <area fill="#E9EED0" />
+        </rule>
+        <rule e="way" k="natural" v="water|wetland">
+            <area fill="#AAD3DF" />
+        </rule>
+        <rule e="way" k="landuse" v="reservoir|basin">
+            <area fill="#AAD3DF" />
+        </rule>
+    </rule>
+
+    <!-- Ríos -->
+    <rule e="way" k="waterway" v="*" closed="no">
+        <rule e="way" k="waterway" v="river|canal" zoom-min="9">
+            <line stroke="#7FB3D5" stroke-width="0.80" />
+        </rule>
+        <rule e="way" k="waterway" v="stream" zoom-min="13">
+            <line stroke="#9DC3DB" stroke-width="0.40" />
+        </rule>
+    </rule>
+
+    <!-- Ferrocarril -->
+    <rule e="way" k="railway" v="rail" zoom-min="10">
+        <line stroke="#8A8A8A" stroke-width="0.50" />
+    </rule>
+
+    <!-- Vías: una sola línea por tipo (sin bordes) para renderizar rápido -->
+    <rule e="way" k="highway" v="*">
+        <rule e="way" k="highway" v="path|footway|bridleway|steps" zoom-min="14">
+            <line stroke="#B8573F" stroke-width="0.30" stroke-dasharray="2,2" stroke-linecap="butt" />
+        </rule>
+        <rule e="way" k="highway" v="track" zoom-min="13">
+            <line stroke="#9A6A22" stroke-width="0.45" stroke-dasharray="4,2" stroke-linecap="butt" />
+        </rule>
+        <rule e="way" k="highway" v="service|pedestrian" zoom-min="15">
+            <line stroke="#C4C4C4" stroke-width="0.35" stroke-linecap="round" />
+        </rule>
+        <rule e="way" k="highway" v="residential|unclassified|living_street|road" zoom-min="13">
+            <line stroke="#BDBDBD" stroke-width="0.55" stroke-linecap="round" />
+        </rule>
+        <rule e="way" k="highway" v="tertiary|tertiary_link" zoom-min="11">
+            <line stroke="#8F8F8F" stroke-width="0.75" stroke-linecap="round" />
+        </rule>
+        <rule e="way" k="highway" v="secondary|secondary_link" zoom-min="10">
+            <line stroke="#E8C14E" stroke-width="0.90" stroke-linecap="round" />
+        </rule>
+        <rule e="way" k="highway" v="primary|primary_link" zoom-min="8">
+            <line stroke="#EE9B45" stroke-width="1.10" stroke-linecap="round" />
+        </rule>
+        <rule e="way" k="highway" v="motorway|motorway_link|trunk|trunk_link">
+            <line stroke="#D9625E" stroke-width="1.30" stroke-linecap="round" />
+        </rule>
+        <rule e="way" k="highway" v="cycleway" zoom-min="12">
+            <line stroke="#2E6BE6" stroke-width="0.60" stroke-linecap="round" />
+        </rule>
+    </rule>
+</rendertheme>

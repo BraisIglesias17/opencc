@@ -14,7 +14,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opencc.OpenCCApp
 import com.opencc.data.LatLon
-import org.mapsforge.map.rendertheme.InternalRenderTheme
+import org.mapsforge.map.android.rendertheme.AssetsRenderTheme
 import org.osmdroid.mapsforge.MapsForgeTileProvider
 import org.osmdroid.mapsforge.MapsForgeTileSource
 import org.osmdroid.tileprovider.MapTileProviderBasic
@@ -55,7 +55,8 @@ fun OsmMap(
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.SHOW_AND_FADEOUT)
             controller.setZoom(zoom)
             isTilesScaledToDpi = true
-            overlays.add(ScaleBarOverlay(this).apply { setAlignBottom(true) })
+            maxZoomLevel = 18.0
+            overlays.add(ScaleBarOverlay(this).apply { setScaleBarOffset(16, 16) })
         }
     }
     val holder = remember { OverlayHolder() }
@@ -64,10 +65,14 @@ fun OsmMap(
     LaunchedEffect(useOffline, offlineMaps) {
         val old = holder.offlineSource
         if (useOffline) {
+            val files = offlineMaps.map { it.file }
+            // El nombre identifica la caché en disco de teselas ya renderizadas: cambia con el
+            // tema y con los mapas instalados para no mostrar teselas obsoletas.
+            val cacheName = "opencc-$THEME_VERSION-" + files.joinToString { it.name + it.length() }.hashCode().toUInt()
             val source = MapsForgeTileSource.createFromFiles(
-                offlineMaps.map { it.file }.toTypedArray(),
-                InternalRenderTheme.DEFAULT, // el tema más ligero de renderizar
-                "default",
+                files.toTypedArray(),
+                AssetsRenderTheme(context.assets, "mapthemes/", "opencc-light.xml"),
+                cacheName,
             )
             map.setTileProvider(MapsForgeTileProvider(SimpleRegisterReceiver(context), source, null))
             holder.offlineSource = source
@@ -92,6 +97,9 @@ fun OsmMap(
         holder.update(m, route, track, position, follow)
     }
 }
+
+/** Subir al cambiar el tema de render para invalidar la caché de teselas. */
+private const val THEME_VERSION = 2
 
 private class OverlayHolder {
     var offlineSource: MapsForgeTileSource? = null
