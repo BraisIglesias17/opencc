@@ -64,7 +64,20 @@ fun SensorsScreen(onBack: () -> Unit) {
                 !ble.isEnabled -> Text("Activa el Bluetooth para usar sensores.", color = Bad)
             }
             Text("Datos en vivo", fontWeight = FontWeight.Bold)
-            Text("Pulso ${DataField.int(ride.heartRate)} ppm · Cadencia ${DataField.int(ride.cadence)} rpm · Potencia ${DataField.int(ride.power)} W")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    "PULSO" to "${DataField.int(ride.heartRate)} ppm",
+                    "CADENCIA" to "${DataField.int(ride.cadence)} rpm",
+                    "POTENCIA" to "${DataField.int(ride.power)} W",
+                ).forEach { (label, value) ->
+                    Column(
+                        Modifier.weight(1f).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)).padding(8.dp),
+                    ) {
+                        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(value, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
+            }
 
             Text("Mis sensores", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
             if (settings.sensors.isEmpty()) Text("Ninguno emparejado", color = MaterialTheme.colorScheme.onSurfaceVariant)

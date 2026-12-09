@@ -252,7 +252,12 @@ private fun FieldCell(field: DataField, ctx: FieldContext, modifier: Modifier, b
             field == DataField.GRADE -> ctx.ride.grade?.let { g -> if (g >= 8) Bad else if (g >= 4) Warn else MaterialTheme.colorScheme.onBackground } ?: MaterialTheme.colorScheme.onBackground
             else -> MaterialTheme.colorScheme.onBackground
         }
-        AutoSizeValue(value, Modifier.fillMaxWidth().weight(1f), color = color)
+        if (value == DataField.NO_DATA) {
+            // Sin dato: guion discreto en lugar de unos "--" gigantes.
+            AutoSizeValue(value, Modifier.fillMaxWidth().weight(1f), color = MaterialTheme.colorScheme.outline, heightFraction = 0.35f)
+        } else {
+            AutoSizeValue(value, Modifier.fillMaxWidth().weight(1f), color = color)
+        }
     }
 }
 
