@@ -178,6 +178,7 @@ private fun StatusBar(ride: RideSnapshot, onMenu: () -> Unit) {
     }
     val state = when {
         ride.status == RideStatus.PAUSED -> "PAUSA" to Warn
+        ride.status == RideStatus.RECORDING && !fresh -> "REC · SIN GPS" to Warn
         ride.autoPaused -> "AUTOPAUSA" to Warn
         ride.status == RideStatus.RECORDING -> "● REC" to Bad
         !fresh -> "BUSCANDO GPS" to MaterialTheme.colorScheme.onSurfaceVariant
