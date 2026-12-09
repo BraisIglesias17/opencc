@@ -15,7 +15,7 @@ enum class DataField(val label: String, val unit: String) {
     AVG_SPEED("Vel. media", "km/h"),
     MAX_SPEED("Vel. máx.", "km/h"),
     DISTANCE("Distancia", "km"),
-    MOVING_TIME("Tiempo", ""),
+    MOVING_TIME("T. movim.", ""),
     ELAPSED_TIME("Tiempo total", ""),
     CLOCK("Hora", ""),
     ALTITUDE("Altitud", "m"),
