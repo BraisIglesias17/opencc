@@ -57,12 +57,14 @@ class OpenCCApp : Application() {
         MapsForgeTileSource.createInstance(this)
         offlineMaps = OfflineMaps(this)
         mapDownloader = MapDownloader(this, offlineMaps)
+        // Antes de que se pueda iniciar otra: si quedó una salida a medias (cierre inesperado),
+        // se guarda ya. Hacerlo en segundo plano dejaba una carrera con el botón INICIAR, que
+        // podía borrar el fichero de la salida nueva. Solo ocurre tras un cierre, así que es raro.
+        store.recoverUnfinished()
         Ride.init(store, settings)
 
         // Trabajo de arranque fuera del hilo principal para que la app abra rápido.
         appScope.launch(Dispatchers.IO) {
-            // Un proceso nuevo nunca tiene una salida en curso: si quedó una a medias, se guarda.
-            store.recoverUnfinished()
             offlineMaps.refresh()
             mapDownloader.restore()
             mapDownloader.queueInitialMaps(settings.current.mapWifiOnly)
