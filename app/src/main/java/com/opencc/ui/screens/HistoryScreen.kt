@@ -1,6 +1,8 @@
 package com.opencc.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import com.opencc.ui.theme.Good
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -100,7 +102,7 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
 }
 
 @Composable
-fun ActivityDetailScreen(id: String, onBack: () -> Unit) {
+fun ActivityDetailScreen(id: String, justFinished: Boolean = false, onBack: () -> Unit) {
     val store = OpenCCApp.instance.store
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -116,6 +118,14 @@ fun ActivityDetailScreen(id: String, onBack: () -> Unit) {
         }
         val (a, points) = data ?: return@Column
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+            if (justFinished) {
+                Text(
+                    "✓ Actividad guardada · ${points.size} puntos",
+                    Modifier.fillMaxWidth().background(Good).padding(8.dp),
+                    color = Color.Black,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
             Text(dateText(a.startTime), color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (points.size >= 2) {
                 val track = remember(points) {
@@ -123,8 +133,10 @@ fun ActivityDetailScreen(id: String, onBack: () -> Unit) {
                 }
                 OsmMap(Modifier.fillMaxWidth().height(220.dp).padding(vertical = 6.dp), track = track, follow = false)
                 val profile = remember(points) { downsample(points.mapNotNull { p -> p.altitude?.let { p.distance to it } }) }
-                ElevationProfile(profile, Modifier.fillMaxWidth().height(110.dp))
+                // Sin recorrido apenas no hay perfil que dibujar (sería una raya vertical).
+                if (a.distance >= 100) ElevationProfile(profile, Modifier.fillMaxWidth().height(110.dp))
             }
+            val altitudes = remember(points) { points.mapNotNull { it.altitude } }
             val stats = listOfNotNull(
                 "Distancia" to "${DataField.km(a.distance)} km",
                 "Tiempo en mov." to DataField.duration(a.movingMs),
@@ -135,7 +147,10 @@ fun ActivityDetailScreen(id: String, onBack: () -> Unit) {
                 "Desnivel −" to "${DataField.int(a.descent)} m",
                 a.avgHeartRate?.let { "Pulso medio" to "$it ppm" },
                 a.maxHeartRate?.let { "Pulso máx." to "$it ppm" },
+                altitudes.maxOrNull()?.let { "Altitud máx." to "${DataField.int(it)} m" },
+                altitudes.minOrNull()?.let { "Altitud mín." to "${DataField.int(it)} m" },
                 a.avgCadence?.let { "Cadencia media" to "$it rpm" },
+                a.maxCadence?.let { "Cadencia máx." to "$it rpm" },
                 a.avgPower?.let { "Potencia media" to "$it W" },
                 a.normalizedPower?.let { "Pot. normalizada" to "$it W" },
                 a.maxPower?.let { "Potencia máx." to "$it W" },

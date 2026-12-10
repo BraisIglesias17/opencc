@@ -17,6 +17,7 @@ data class ActivitySummary(
     val avgHeartRate: Int? = null,
     val maxHeartRate: Int? = null,
     val avgCadence: Int? = null,
+    val maxCadence: Int? = null,
     val avgPower: Int? = null,
     val maxPower: Int? = null,
     val normalizedPower: Int? = null,
@@ -39,6 +40,7 @@ data class ActivitySummary(
             avgHeartRate = s.avgHeartRate,
             maxHeartRate = s.maxHeartRate,
             avgCadence = s.avgCadence,
+            maxCadence = s.maxCadence,
             avgPower = s.avgPower,
             maxPower = s.maxPower,
             normalizedPower = s.normalizedPower,
@@ -56,7 +58,7 @@ data class ActivitySummary(
             val elevation = ElevationAccumulator(3.0)
             var hrSum = 0.0; var hrN = 0; var hrMax = 0
             var pSum = 0.0; var pN = 0; var pMax = 0
-            var cSum = 0.0; var cN = 0
+            var cSum = 0.0; var cN = 0; var cMax = 0
             points.forEachIndexed { i, p ->
                 val v = p.speed ?: 0.0
                 p.altitude?.let { if (v >= autoPauseSpeed) elevation.add(it) else elevation.rebase(it) }
@@ -67,7 +69,7 @@ data class ActivitySummary(
                 }
                 p.heartRate?.let { hrSum += it; hrN++; if (it > hrMax) hrMax = it }
                 p.power?.let { pSum += it; pN++; if (it > pMax) pMax = it }
-                p.cadence?.takeIf { it > 0 }?.let { cSum += it; cN++ }
+                p.cadence?.takeIf { it > 0 }?.let { cSum += it; cN++; if (it > cMax) cMax = it }
             }
             val laps = points.groupBy { it.lap }.toSortedMap().map { (index, lp) ->
                 LapStats(
@@ -92,6 +94,7 @@ data class ActivitySummary(
                 avgHeartRate = if (hrN > 0) (hrSum / hrN).roundToInt() else null,
                 maxHeartRate = hrMax.takeIf { it > 0 },
                 avgCadence = if (cN > 0) (cSum / cN).roundToInt() else null,
+                maxCadence = cMax.takeIf { it > 0 },
                 avgPower = if (pN > 0) (pSum / pN).roundToInt() else null,
                 maxPower = pMax.takeIf { it > 0 },
                 laps = laps,

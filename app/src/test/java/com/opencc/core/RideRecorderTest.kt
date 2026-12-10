@@ -154,13 +154,16 @@ class RideRecorderTest {
         r.start(0)
         for (i in 0..60) {
             val p = if (i < 30) 100 else 300
-            r.onSensors(SensorValues(heartRate = 140, cadence = 90, power = p), i * 1000L)
+            r.onSensors(SensorValues(heartRate = 140, cadence = if (i == 40) 110 else 90, power = p), i * 1000L)
             r.onLocation(sample(i, i))
             r.tick(i * 1000L)
         }
         val s = r.snapshot()
         assertEquals(140, s.avgHeartRate)
-        assertEquals(90, s.avgCadence)
+        assertEquals(90.0, s.avgCadence!!.toDouble(), 1.0)
+        assertEquals(110, s.maxCadence)
+        // El resumen guardado conserva la cadencia máxima.
+        assertEquals(110, ActivitySummary.fromSnapshot("id", "n", r.stop(61_000), 61_000).maxCadence)
         assertEquals(200.0, s.avgPower!!.toDouble(), 5.0)
         assertEquals(300, s.maxPower)
         assertTrue("NP ${s.normalizedPower} >= avg", s.normalizedPower!! >= s.avgPower!!)

@@ -198,7 +198,7 @@ class ActivityStore(root: File) {
             .put("distance", s.distance).put("movingMs", s.movingMs).put("elapsedMs", s.elapsedMs)
             .put("ascent", s.ascent).put("descent", s.descent).put("maxSpeed", s.maxSpeed)
             .putOpt("avgHeartRate", s.avgHeartRate).putOpt("maxHeartRate", s.maxHeartRate)
-            .putOpt("avgCadence", s.avgCadence).putOpt("avgPower", s.avgPower)
+            .putOpt("avgCadence", s.avgCadence).putOpt("maxCadence", s.maxCadence).putOpt("avgPower", s.avgPower)
             .putOpt("maxPower", s.maxPower).putOpt("normalizedPower", s.normalizedPower)
             .put("laps", JSONArray().apply {
                 s.laps.forEach { l ->
@@ -230,7 +230,7 @@ class ActivityStore(root: File) {
                 distance = o.getDouble("distance"), movingMs = o.getLong("movingMs"), elapsedMs = o.getLong("elapsedMs"),
                 ascent = o.getDouble("ascent"), descent = o.getDouble("descent"), maxSpeed = o.getDouble("maxSpeed"),
                 avgHeartRate = o.optIntOrNull("avgHeartRate"), maxHeartRate = o.optIntOrNull("maxHeartRate"),
-                avgCadence = o.optIntOrNull("avgCadence"), avgPower = o.optIntOrNull("avgPower"),
+                avgCadence = o.optIntOrNull("avgCadence"), maxCadence = o.optIntOrNull("maxCadence"), avgPower = o.optIntOrNull("avgPower"),
                 maxPower = o.optIntOrNull("maxPower"), normalizedPower = o.optIntOrNull("normalizedPower"),
                 laps = laps,
             )

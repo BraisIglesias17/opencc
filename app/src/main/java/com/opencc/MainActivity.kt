@@ -45,7 +45,8 @@ sealed interface Screen {
     data object Ride : Screen
     data object Menu : Screen
     data object History : Screen
-    data class Detail(val id: String) : Screen
+    /** Ficha de una actividad; [justFinished] si se acaba de terminar (resumen de la salida). */
+    data class Detail(val id: String, val justFinished: Boolean = false) : Screen
     data object Routes : Screen
     data object Maps : Screen
     data object Sensors : Screen
@@ -136,7 +137,7 @@ private fun AppNavigation() {
     when (val screen = stack.last()) {
         Screen.Ride -> RideScreen(
             onMenu = { push(Screen.Menu) },
-            onSaved = { push(Screen.Detail(it.id)) },
+            onSaved = { push(Screen.Detail(it.id, justFinished = true)) },
         )
         Screen.Menu -> MenuScreen(
             onBack = ::pop,
@@ -147,7 +148,7 @@ private fun AppNavigation() {
             onSettings = { push(Screen.Settings) },
         )
         Screen.History -> HistoryScreen(onBack = ::pop, onOpen = { push(Screen.Detail(it)) })
-        is Screen.Detail -> ActivityDetailScreen(screen.id, onBack = ::pop)
+        is Screen.Detail -> ActivityDetailScreen(screen.id, screen.justFinished, onBack = ::pop)
         Screen.Routes -> RoutesScreen(onBack = ::pop)
         Screen.Maps -> MapsScreen(onBack = ::pop)
         Screen.Sensors -> SensorsScreen(onBack = ::pop)
