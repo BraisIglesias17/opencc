@@ -193,6 +193,7 @@ private fun StatusBar(ride: RideSnapshot, onMenu: () -> Unit) {
     val battery = rememberBatteryLevel()
     val now = System.currentTimeMillis()
     val fresh = ride.lastFixTime?.let { now - it < 5000 } == true
+    val sats = Ride.satellites.collectAsStateWithLifecycle().value
     val acc = ride.accuracy
     val gpsColor = when {
         !fresh || acc == null -> Bad
@@ -205,7 +206,7 @@ private fun StatusBar(ride: RideSnapshot, onMenu: () -> Unit) {
         ride.status == RideStatus.RECORDING && !fresh -> "REC · SIN GPS" to Warn
         ride.autoPaused -> "AUTOPAUSA" to Warn
         ride.status == RideStatus.RECORDING -> "● REC" to Bad
-        !fresh -> "BUSCANDO GPS" to MaterialTheme.colorScheme.onSurfaceVariant
+        !fresh -> (if (sats != null) "BUSCANDO GPS · ${sats.visible} sat" else "BUSCANDO GPS") to MaterialTheme.colorScheme.onSurfaceVariant
         else -> "LISTO" to Good
     }
     val connected = devices.values.filter { it.connected }.flatMap { it.types }.toSet()

@@ -23,6 +23,9 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class LatLon(val lat: Double, val lon: Double)
 
+/** Satélites que ve el GPS ([visible] con señal) y los que usa para la posición. */
+data class Satellites(val used: Int, val visible: Int)
+
 /** Tramo por carretera desde donde está el ciclista hasta el inicio de la ruta. */
 data class Approach(val display: List<LatLon>, val remaining: Double)
 
@@ -68,6 +71,14 @@ object Ride {
     val trackVersion: StateFlow<Int> = _trackVersion.asStateFlow()
 
     val hasBarometer: Boolean get() = fusion.hasBarometer
+
+    private val _satellites = MutableStateFlow<Satellites?>(null)
+    /** Estado de los satélites mientras el GPS está activo; null si está apagado. */
+    val satellites: StateFlow<Satellites?> = _satellites.asStateFlow()
+
+    fun onSatellites(value: Satellites?) {
+        _satellites.value = value
+    }
 
     /** Separación del geoide (m) leída de las sentencias NMEA GGA del chip GPS. */
     @Volatile

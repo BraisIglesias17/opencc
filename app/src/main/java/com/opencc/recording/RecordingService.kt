@@ -12,6 +12,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.location.GnssStatus
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -34,7 +35,9 @@ import com.opencc.OpenCCApp
 import com.opencc.R
 import com.opencc.core.RideStatus
 import com.opencc.data.Ride
+import com.opencc.data.Satellites
 import com.opencc.ui.DataField
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -61,6 +64,20 @@ class RecordingService : LifecycleService(), SensorEventListener {
         override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
     }
     private val nmeaListener = OnNmeaMessageListener { message, _ -> Ride.onNmea(message) }
+    private val gnssCallback = object : GnssStatus.Callback() {
+        override fun onSatelliteStatusChanged(status: GnssStatus) {
+            var used = 0
+            var visible = 0
+            for (i in 0 until status.satelliteCount) {
+                if (status.usedInFix(i)) used++
+                if (status.getCn0DbHz(i) > 0f) visible++
+            }
+            Ride.onSatellites(Satellites(used, visible))
+        }
+        override fun onStopped() = Ride.onSatellites(null)
+    }
+    /** Parada diferida: el GPS sigue un rato tras salir de la app para no perder la búsqueda. */
+    private var pendingStop: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -110,8 +127,15 @@ class RecordingService : LifecycleService(), SensorEventListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
+        pendingStop?.cancel()
+        pendingStop = null
         if (intent?.action == ACTION_STOP_IF_IDLE && Ride.snapshot.value.status == RideStatus.IDLE) {
-            stopSelf()
+            // Bloquear la pantalla o mirar otra app un momento no debe reiniciar la búsqueda
+            // de satélites, que en frío puede tardar minutos.
+            pendingStop = lifecycleScope.launch {
+                delay(IDLE_GRACE_MS)
+                if (Ride.snapshot.value.status == RideStatus.IDLE) stopSelf()
+            }
         }
         return START_NOT_STICKY
     }
@@ -120,10 +144,26 @@ class RecordingService : LifecycleService(), SensorEventListener {
     private fun startLocation() {
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
         if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+            injectAssistance()
             locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, locationListener, Looper.getMainLooper())
         }
+        locationManager.registerGnssStatusCallback(gnssCallback, Handler(Looper.getMainLooper()))
         // Sentencias NMEA: de la GGA se saca la separación del geoide para la altitud real.
         locationManager.addNmeaListener(nmeaListener, Handler(Looper.getMainLooper()))
+    }
+
+    /**
+     * Pide al sistema la hora y las órbitas previstas de los satélites (XTRA/AGPS) si la
+     * última posición GPS es antigua: sin ellas el chip tiene que leerlas del propio satélite
+     * y el primer fijo puede tardar varios minutos.
+     */
+    @SuppressLint("MissingPermission")
+    private fun injectAssistance() {
+        val last = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+        if (last != null && System.currentTimeMillis() - last.time < ASSISTANCE_MAX_AGE_MS) return
+        for (cmd in listOf("force_time_injection", "force_xtra_injection")) {
+            runCatching { locationManager.sendExtraCommand(LocationManager.GPS_PROVIDER, cmd, null) }
+        }
     }
 
     override fun onSensorChanged(event: SensorEvent) {
@@ -182,6 +222,8 @@ class RecordingService : LifecycleService(), SensorEventListener {
     override fun onDestroy() {
         locationManager.removeUpdates(locationListener)
         locationManager.removeNmeaListener(nmeaListener)
+        locationManager.unregisterGnssStatusCallback(gnssCallback)
+        Ride.onSatellites(null)
         sensorManager.unregisterListener(this)
         app.ble.onUpdate = null
         app.ble.disconnectAll()
@@ -193,14 +235,22 @@ class RecordingService : LifecycleService(), SensorEventListener {
     companion object {
         private const val NOTIFICATION_ID = 1
         private const val ACTION_STOP_IF_IDLE = "com.opencc.STOP_IF_IDLE"
+        /** Tiempo que el GPS sigue encendido tras salir de la app sin grabar. */
+        private const val IDLE_GRACE_MS = 5 * 60 * 1000L
+        private const val ASSISTANCE_MAX_AGE_MS = 2 * 60 * 60 * 1000L
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, RecordingService::class.java))
         }
 
+        /** Apaga el servicio al cabo de [IDLE_GRACE_MS] si no se está grabando. */
         fun stopIfIdle(context: Context) {
             if (Ride.snapshot.value.status != RideStatus.IDLE) return
-            context.stopService(Intent(context, RecordingService::class.java))
+            val intent = Intent(context, RecordingService::class.java).setAction(ACTION_STOP_IF_IDLE)
+            // El servicio ya está en primer plano, así que se le puede enviar la orden; si el
+            // sistema no lo permite, se apaga en el acto como antes.
+            runCatching { context.startService(intent) }
+                .onFailure { context.stopService(Intent(context, RecordingService::class.java)) }
         }
     }
 }
