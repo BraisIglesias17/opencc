@@ -1,5 +1,6 @@
 package com.opencc.data
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
@@ -37,6 +38,11 @@ object Exporter {
             .putExtra(Intent.EXTRA_STREAM, uri)
             .putExtra(Intent.EXTRA_SUBJECT, summary.name)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        context.startActivity(Intent.createChooser(send, "Exportar ${format.name}"))
+        // Con ClipData el permiso de lectura llega también al menú de compartir (vista previa).
+        send.clipData = ClipData.newRawUri(file.name, uri)
+        val chooser = Intent.createChooser(send, "Exportar ${format.name}")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        chooser.clipData = send.clipData
+        context.startActivity(chooser)
     }
 }
