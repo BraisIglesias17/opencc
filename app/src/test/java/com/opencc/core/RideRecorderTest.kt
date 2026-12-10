@@ -67,6 +67,32 @@ class RideRecorderTest {
         assertEquals(11.1, s.speed!!, 0.5)
     }
 
+    /** Datos reales del Mi A2 Lite parado en interior: velocidad 0 y saltos de hasta ~25 m con ±16 m. */
+    private fun stillSamples(speed: Double?) = listOf(0.0, 3e-6, -2e-6, 6e-5, 1e-5, -9e-5, 4e-6, 2e-4, 0.0, -3e-6)
+        .mapIndexed { t, dLat ->
+            LocationSample(
+                time = t * 1000L, lat = 40.393475 + dLat, lon = -3.760179 + dLat / 2,
+                speed = speed, accuracy = if (t == 7) 45.0 else 16.0,
+            )
+        }
+
+    @Test
+    fun gpsJitterWhileStillShowsZeroSpeed() {
+        for (reported in listOf(0.0, null, 0.2)) {
+            val r = RideRecorder()
+            r.start(0)
+            for (s in stillSamples(reported)) {
+                r.onLocation(s)
+                assertEquals("velocidad GPS=$reported t=${s.time}", 0.0, r.snapshot().speed ?: 0.0, 0.0)
+            }
+            r.tick(10_000)
+            val snap = r.snapshot()
+            assertEquals(0.0, snap.distance, 0.0)
+            assertEquals(0L, snap.movingMs)
+            assertEquals(0.0, snap.maxSpeed, 0.0)
+        }
+    }
+
     @Test
     fun staleFixJumpIsNotCounted() {
         val r = RideRecorder()

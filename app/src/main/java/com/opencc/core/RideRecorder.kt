@@ -4,6 +4,9 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
+/** Velocidad (m/s) por debajo de la cual se considera que se está parado. */
+private const val STILL_SPEED = 0.3
+
 enum class RideStatus { IDLE, RECORDING, PAUSED }
 
 data class RecorderConfig(
@@ -224,7 +227,12 @@ class RideRecorder(var config: RecorderConfig = RecorderConfig()) {
         val prev = lastFix
         val derived = prev?.let {
             val dt = (s.time - it.time) / 1000.0
-            if (dt in 0.5..10.0) Geo.distance(it.lat, it.lon, s.lat, s.lon) / dt else null
+            if (dt !in 0.5..10.0) return@let null
+            val d = Geo.distance(it.lat, it.lon, s.lat, s.lon)
+            // Parado, la posición "baila" dentro del margen de error del GPS: un desplazamiento
+            // menor que ese margen es ruido, no movimiento.
+            val noise = max(s.accuracy ?: 0.0, it.accuracy ?: 0.0)
+            if (d <= noise) 0.0 else d / dt
         }?.takeIf { it <= config.maxPlausibleSpeed }
         // Algunos receptores informan velocidad 0 aunque la posición avance: en ese caso,
         // si el fijo es preciso, se usa la velocidad calculada por desplazamiento.
@@ -235,11 +243,13 @@ class RideRecorder(var config: RecorderConfig = RecorderConfig()) {
             else -> s.speed
         }
         val rawSpeed = sensorSpeed ?: gpsSpeed
-        speed = when {
+        val smoothed = when {
             rawSpeed == null -> speed
             speed == null -> rawSpeed
             else -> speed!! + 0.6 * (rawSpeed - speed!!)
         }
+        // Por debajo de ~1 km/h se muestra 0: evita que la cifra oscile estando parado.
+        speed = smoothed?.let { if (it < STILL_SPEED) 0.0 else it }
         lastFix = s
         val prevRecorded = last
 
