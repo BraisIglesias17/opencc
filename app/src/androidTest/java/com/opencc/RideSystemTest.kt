@@ -185,4 +185,19 @@ class RideSystemTest {
         // El motor sigue en marcha en este proceso; se descarta sin tocar lo recuperado.
         main { Ride.stop(save = false) }
     }
+
+    @Test
+    fun rideWithoutDistanceIsStillSaved() {
+        // Sin GPS (o en rodillo) no hay distancia, pero la salida se guarda igual.
+        main { Ride.start() }
+        Thread.sleep(11_000)
+        var id: String? = null
+        main { id = Ride.stop(save = true)?.id }
+        savedId = id
+        assertNotNull("una salida sin distancia también se guarda", id)
+        val stored = app.store.get(id!!)!!
+        assertEquals(0.0, stored.distance, 0.1)
+        assertTrue("duración ${stored.elapsedMs}", stored.elapsedMs >= 10_000)
+        assertTrue(app.store.list().any { it.id == id })
+    }
 }

@@ -35,6 +35,8 @@ data class Approach(val display: List<LatLon>, val remaining: Double)
  */
 /** Distancia (m) al inicio a partir de la cual se ofrece la ruta hasta él. */
 private const val APPROACH_MIN_DISTANCE = 150.0
+/** Duración mínima (ms) para guardar una salida sin distancia. */
+private const val MIN_SAVED_MS = 10_000L
 /** A menos de esta distancia (m) del inicio o de la ruta se da por llegado. */
 private const val APPROACH_ARRIVED = 30.0
 
@@ -300,14 +302,18 @@ object Ride {
     @Synchronized
     fun lap() { recorder.lap(System.currentTimeMillis()); publish() }
 
-    /** Termina la salida. Si [save] es false se descarta. */
+    /**
+     * Termina la salida. Si [save] es false se descarta. Se guarda aunque no haya distancia
+     * (sin GPS, rodillo con sensores) siempre que haya durado algo; solo se tira un inicio
+     * accidental de pocos segundos.
+     */
     @Synchronized
     fun stop(save: Boolean): ActivitySummary? {
         if (recorder.status == RideStatus.IDLE) return null
         val now = System.currentTimeMillis()
         val final = recorder.stop(now)
         var summary: ActivitySummary? = null
-        if (save && final.distance > 0) {
+        if (save && (final.distance > 0 || final.elapsedMs >= MIN_SAVED_MS)) {
             val start = final.startTime ?: now
             summary = ActivitySummary.fromSnapshot(ActivityStore.newId(start), ActivityStore.defaultName(start), final, now)
             store.finishCurrent(summary)
