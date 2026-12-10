@@ -5,6 +5,7 @@ import android.content.Context
 import android.location.Criteria
 import android.location.Location
 import android.location.LocationManager
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -39,14 +40,16 @@ class RideSystemTest {
     private val gps = LocationManager.GPS_PROVIDER
     private var savedId: String? = null
 
-    private fun shell(cmd: String) = instrumentation.uiAutomation.executeShellCommand(cmd).close()
+    /** Ejecuta un comando de shell y espera a que termine (leer su salida hasta el final). */
+    private fun shell(cmd: String) {
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(cmd)).use { it.readBytes() }
+    }
     private fun main(block: () -> Unit) = instrumentation.runOnMainSync(block)
 
     @Before
     fun setUp() {
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_FINE_LOCATION)
         shell("appops set ${context.packageName} android:mock_location allow")
-        Thread.sleep(500)
         @Suppress("DEPRECATION")
         lm.addTestProvider(gps, false, true, false, false, true, true, true, Criteria.POWER_HIGH, Criteria.ACCURACY_FINE)
         lm.setTestProviderEnabled(gps, true)
