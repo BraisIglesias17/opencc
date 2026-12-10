@@ -62,7 +62,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private fun dateText(t: Long) = SimpleDateFormat("EEE dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(t))
+private fun dateText(t: Long) = SimpleDateFormat("EEE dd/MM/yyyy HH:mm", Locale("es", "ES")).format(Date(t))
 
 @Composable
 fun HistoryScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
