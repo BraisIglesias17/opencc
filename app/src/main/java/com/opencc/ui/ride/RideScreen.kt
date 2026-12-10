@@ -102,6 +102,7 @@ fun RideScreen(onMenu: () -> Unit, onSaved: (ActivitySummary) -> Unit) {
 
     var editing by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var confirmStop by remember { mutableStateOf(false) }
+    var confirmDiscard by remember { mutableStateOf(false) }
 
     val pages = settings.pages
     val pageCount = pages.size + 2 // + perfil + mapa
@@ -187,9 +188,23 @@ fun RideScreen(onMenu: () -> Unit, onSaved: (ActivitySummary) -> Unit) {
             },
             dismissButton = {
                 Row {
-                    TextButton(onClick = { confirmStop = false; Ride.stop(save = false) }) { Text("Descartar", color = Bad) }
+                    TextButton(onClick = { confirmStop = false; confirmDiscard = true }) { Text("Descartar", color = Bad) }
                     TextButton(onClick = { confirmStop = false }) { Text("Cancelar") }
                 }
+            },
+        )
+    }
+    if (confirmDiscard) {
+        // Descartar borra la salida entera: se pide confirmación aparte.
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("¿Descartar la actividad?") },
+            text = { Text("Se perderán ${DataField.km(ride.distance)} km y ${DataField.duration(ride.elapsedMs)} de salida. No se puede deshacer.") },
+            confirmButton = {
+                TextButton(onClick = { confirmDiscard = false; Ride.stop(save = false) }) { Text("Descartar", color = Bad) }
+            },
+            dismissButton = {
+                Button(onClick = { confirmDiscard = false }) { Text("Volver") }
             },
         )
     }
