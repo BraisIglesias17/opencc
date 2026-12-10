@@ -87,4 +87,34 @@ class RouteTest {
         val back = t.update(42.0015, -8.0)
         assertTrue("debería estar en la vuelta: ${back.distanceAlong}", back.distanceAlong > 222.0)
     }
+
+    /** Circuito cuadrado de ~4.4 km que empieza y acaba en el mismo punto. */
+    private fun loop(): Route {
+        val corners = listOf(0.0 to 0.0, 0.01 to 0.0, 0.01 to 0.01, 0.0 to 0.01, 0.0 to 0.0)
+        val pts = corners.zipWithNext().flatMap { (a, b) ->
+            (0 until 50).map { k -> RoutePoint(42.0 + a.first + (b.first - a.first) * k / 50, -8.0 + a.second + (b.second - a.second) * k / 50) }
+        } + RoutePoint(42.0, -8.0)
+        return Route("circuito", pts)
+    }
+
+    @Test
+    fun loopRouteStartsAtTheBeginningNotAtTheEnd() {
+        val r = loop()
+        val t = RouteTracker(r)
+        // Parado en la salida con ruido GPS, a veces más cerca del tramo final que del inicial.
+        for ((dLat, dLon) in listOf(-0.00005 to 0.00003, 0.00001 to -0.00008, -0.0001 to 0.0, 0.00002 to 0.00002)) {
+            val p = t.update(42.0 + dLat, -8.0 + dLon)
+            assertTrue("restante=${p.remainingDistance}", p.remainingDistance > r.totalDistance - 30)
+        }
+    }
+
+    @Test
+    fun loopRouteFinishesAtTheEnd() {
+        val r = loop()
+        val t = RouteTracker(r)
+        var last: RouteProgress? = null
+        for (p in r.points.filterIndexed { i, _ -> i % 2 == 0 } + r.points.last()) last = t.update(p.lat, p.lon)
+        assertEquals(0.0, last!!.remainingDistance, 30.0)
+        assertFalse(last.offRoute)
+    }
 }

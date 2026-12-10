@@ -2,6 +2,7 @@ package com.opencc.core.route
 
 import com.opencc.core.ElevationAccumulator
 import com.opencc.core.Geo
+import kotlin.math.abs
 
 data class RoutePoint(val lat: Double, val lon: Double, val ele: Double? = null)
 
@@ -89,22 +90,24 @@ class RouteTracker(
         var bestDist = Double.MAX_VALUE
         var bestT = 0.0
 
+        fun alongAt(i: Int, t: Double) =
+            route.cumulativeDistance[i] + t * (route.cumulativeDistance[i + 1] - route.cumulativeDistance[i])
+
         /**
-         * Con [penalizeBackwards] se penaliza retroceder a lo largo de la ruta: en tramos
-         * que se solapan (ida y vuelta) gana el segmento que continúa hacia delante.
+         * Búsqueda local alrededor de la última posición. Se penaliza retroceder (en tramos que
+         * se solapan, como una ida y vuelta, gana el que continúa) y también saltar hacia delante
+         * más de lo que da tiempo a recorrer (en una ruta circular el final pasa por el inicio).
          */
-        fun scan(from: Int, to: Int, penalizeBackwards: Boolean) {
+        fun scanLocal(from: Int, to: Int) {
             var bestScore = Double.MAX_VALUE
             for (i in from until to) {
                 val a = pts[i]
                 val b = pts[i + 1]
                 val p = Geo.projectOnSegment(lat, lon, a.lat, a.lon, b.lat, b.lon)
-                var score = p.distance
-                if (penalizeBackwards) {
-                    val along = route.cumulativeDistance[i] +
-                        p.fraction * (route.cumulativeDistance[i + 1] - route.cumulativeDistance[i])
-                    score += (lastAlong - along - 10.0).coerceAtLeast(0.0)
-                }
+                val along = alongAt(i, p.fraction)
+                val score = p.distance +
+                    (lastAlong - along - BACKWARD_SLACK).coerceAtLeast(0.0) +
+                    (along - lastAlong - FORWARD_SLACK).coerceAtLeast(0.0)
                 if (score < bestScore) {
                     bestScore = score
                     bestDist = p.distance
@@ -114,8 +117,38 @@ class RouteTracker(
             }
         }
 
+        /**
+         * Búsqueda en toda la ruta. Entre los tramos casi igual de cercanos (por donde la ruta
+         * pasa varias veces: inicio y final de un circuito, ida y vuelta) se elige el más próximo
+         * a la última posición conocida; al empezar, el más cercano al inicio.
+         */
+        fun scanGlobal() {
+            val dist = DoubleArray(pts.size - 1)
+            val frac = DoubleArray(pts.size - 1)
+            var min = Double.MAX_VALUE
+            for (i in 0 until pts.size - 1) {
+                val a = pts[i]
+                val b = pts[i + 1]
+                val p = Geo.projectOnSegment(lat, lon, a.lat, a.lon, b.lat, b.lon)
+                dist[i] = p.distance
+                frac[i] = p.fraction
+                if (p.distance < min) min = p.distance
+            }
+            var bestGap = Double.MAX_VALUE
+            for (i in dist.indices) {
+                if (dist[i] > min + TIE_TOLERANCE) continue
+                val gap = abs(alongAt(i, frac[i]) - lastAlong)
+                if (gap < bestGap) {
+                    bestGap = gap
+                    bestDist = dist[i]
+                    best = i
+                    bestT = frac[i]
+                }
+            }
+        }
+
         if (lastIndex >= 0) {
-            scan((lastIndex - 5).coerceAtLeast(0), (lastIndex + 300).coerceAtMost(pts.size - 1), true)
+            scanLocal((lastIndex - 5).coerceAtLeast(0), (lastIndex + 300).coerceAtMost(pts.size - 1))
         }
         callsSinceGlobal++
         if ((best < 0 || bestDist > offRouteThreshold) && (lastIndex < 0 || callsSinceGlobal >= globalSearchEvery)) {
@@ -124,7 +157,7 @@ class RouteTracker(
             val localDist = bestDist
             val localT = bestT
             bestDist = Double.MAX_VALUE
-            scan(0, pts.size - 1, false)
+            scanGlobal()
             // Conserva el candidato local si el global no mejora claramente.
             if (localBest >= 0 && localDist <= bestDist + 1.0) {
                 best = localBest; bestDist = localDist; bestT = localT
@@ -143,6 +176,15 @@ class RouteTracker(
             offRoute = bestDist > offRouteThreshold,
             segmentIndex = best,
         ).also { lastProgress = it }
+    }
+
+    private companion object {
+        /** Retroceso tolerado sin penalizar (ruido GPS). */
+        const val BACKWARD_SLACK = 10.0
+        /** Avance máximo plausible entre dos posiciones (1 s a 1 Hz, con margen para huecos). */
+        const val FORWARD_SLACK = 300.0
+        /** Margen para considerar dos tramos "igual de cercanos" (precisión GPS). */
+        const val TIE_TOLERANCE = 30.0
     }
 
     fun reset() {
