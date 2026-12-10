@@ -117,4 +117,29 @@ class RouteTest {
         assertEquals(0.0, last!!.remainingDistance, 30.0)
         assertFalse(last.offRoute)
     }
+
+    @Test
+    fun nearbyLaterSegmentDoesNotCountBeforeJoiningTheRoute() {
+        val r = loop()
+        val t = RouteTracker(r, offRouteThreshold = 50.0)
+        // A 200 m del último lado del circuito, lejos de la salida: aún no se ha recorrido nada.
+        val before = t.update(42.005, -8.0 - 0.0024)
+        assertTrue(before.offRoute)
+        assertEquals(r.totalDistance, before.remainingDistance, 0.1)
+        assertEquals(0.0, before.distanceAlong, 0.1)
+        // Al entrar en la ruta por la salida se empieza a contar desde ahí.
+        val atStart = t.update(42.0, -8.0)
+        assertFalse(atStart.offRoute)
+        assertTrue("restante=${atStart.remainingDistance}", atStart.remainingDistance > r.totalDistance - 30)
+    }
+
+    @Test
+    fun joiningMidRouteStartsCountingFromThere() {
+        val r = loop()
+        val t = RouteTracker(r)
+        val p = t.update(42.01, -8.0 + 0.005) // a mitad del segundo lado
+        assertFalse(p.offRoute)
+        // Primer lado (norte, ~1112 m) más medio lado este-oeste (~413 m a 42° de latitud).
+        assertEquals(1525.0, p.distanceAlong, 40.0)
+    }
 }

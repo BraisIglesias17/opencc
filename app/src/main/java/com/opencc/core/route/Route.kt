@@ -80,6 +80,8 @@ class RouteTracker(
     private var lastAlong = 0.0
     private var callsSinceGlobal = Int.MAX_VALUE / 2
     private var lastProgress: RouteProgress? = null
+    /** Si el ciclista ya ha estado sobre la ruta desde el último [reset]. */
+    private var joined = false
 
     /** Ruta simplificada para dibujar en el mapa (tolerancia 5 m). */
     val displayPoints: List<RoutePoint> by lazy { com.opencc.core.Simplify.douglasPeucker(route.points, 5.0) }
@@ -164,6 +166,19 @@ class RouteTracker(
             }
         }
         if (best < 0) return lastProgress!!
+        if (!joined && bestDist > offRouteThreshold) {
+            // Aún no se ha entrado en la ruta: pasar cerca de un tramo intermedio (el final de un
+            // circuito, por ejemplo) no cuenta como haberlo recorrido; queda la ruta entera.
+            return RouteProgress(
+                distanceAlong = 0.0,
+                distanceFromRoute = bestDist,
+                remainingDistance = route.totalDistance,
+                remainingAscent = route.totalAscent,
+                offRoute = true,
+                segmentIndex = 0,
+            ).also { lastProgress = it }
+        }
+        joined = true
         lastIndex = best
         val segLen = route.cumulativeDistance[best + 1] - route.cumulativeDistance[best]
         val along = route.cumulativeDistance[best] + bestT * segLen
@@ -192,5 +207,6 @@ class RouteTracker(
         lastAlong = 0.0
         callsSinceGlobal = Int.MAX_VALUE / 2
         lastProgress = null
+        joined = false
     }
 }
