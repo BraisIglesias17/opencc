@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opencc.OpenCCApp
 import com.opencc.core.maps.CoverageResult
+import com.opencc.core.route.RoadRouting
 import com.opencc.data.MapDownload
 import com.opencc.data.Ride
 import com.opencc.ui.DataField
@@ -53,7 +55,33 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private data class RouteInfo(val file: String, val name: String, val distance: Double, val ascent: Double, val coverage: CoverageResult)
+private data class RouteInfo(
+    val file: String,
+    val name: String,
+    val distance: Double,
+    val ascent: Double,
+    val coverage: CoverageResult,
+    /** Puntos muy separados: la ruta va en línea recta de punto a punto. */
+    val sparse: Boolean,
+)
+
+/**
+ * Recalcula el trazado de una ruta por carreteras con BRouter, pasando por sus puntos.
+ * Devuelve el mensaje para el usuario.
+ */
+suspend fun snapRouteToRoads(fileName: String): String = withContext(Dispatchers.IO) {
+    val app = OpenCCApp.instance
+    val route = app.store.loadRoute(fileName) ?: return@withContext "No se pudo leer la ruta"
+    when (val res = app.brouter.route(route.points)) {
+        is RoadRouting.Result.Error -> res.message
+        is RoadRouting.Result.Ok -> {
+            app.store.replaceRoute(fileName, route.name, res.points)
+            if (app.settings.current.activeRoute == fileName) withContext(Dispatchers.Main) { Ride.setRoute(fileName, persist = false) }
+            val km = app.store.loadRoute(fileName)?.totalDistance ?: 0.0
+            "Ruta ajustada a carreteras: ${DataField.km(km)} km"
+        }
+    }
+}
 
 /** Importa un GPX desde un Uri (selector de ficheros o "abrir con"). Devuelve un mensaje para el usuario. */
 suspend fun importRouteFromUri(context: android.content.Context, uri: Uri, activate: Boolean): String = withContext(Dispatchers.IO) {
@@ -64,8 +92,12 @@ suspend fun importRouteFromUri(context: android.content.Context, uri: Uri, activ
         } ?: "ruta.gpx"
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("No se pudo leer el fichero")
         val file = app.store.importRoute(bytes, name)
-        if (activate) withContext(Dispatchers.Main) { Ride.setRoute(file) }
         var msg = "Ruta importada: ${file.removeSuffix(".gpx")}"
+        // Rutas que solo tienen los puntos de paso: se ajustan a carreteras si BRouter está instalado.
+        if (app.store.loadRoute(file)?.let(RoadRouting::isSparse) == true && app.brouter.isInstalled()) {
+            msg += "\n" + snapRouteToRoads(file)
+        }
+        if (activate) withContext(Dispatchers.Main) { Ride.setRoute(file) }
         val settings = app.settings.current
         if (settings.mapAutoDownload) {
             app.store.loadRoute(file)?.let { route ->
@@ -89,6 +121,8 @@ fun RoutesScreen(onBack: () -> Unit) {
     val settings by app.settings.settings.collectAsStateWithLifecycle()
     var refresh by remember { mutableIntStateOf(0) }
     var routes by remember { mutableStateOf<List<RouteInfo>>(emptyList()) }
+    var snapping by remember { mutableStateOf<String?>(null) }
+    val brouterInstalled = remember(refresh) { app.brouter.isInstalled() }
 
     val installedMaps by app.offlineMaps.maps.collectAsStateWithLifecycle()
     val downloads by app.mapDownloader.downloads.collectAsStateWithLifecycle()
@@ -98,7 +132,7 @@ fun RoutesScreen(onBack: () -> Unit) {
         routes = withContext(Dispatchers.IO) {
             app.store.listRoutes().mapNotNull { f ->
                 app.store.loadRoute(f)?.let {
-                    RouteInfo(f, it.name, it.totalDistance, it.totalAscent, app.mapDownloader.coverage(it))
+                    RouteInfo(f, it.name, it.totalDistance, it.totalAscent, app.mapDownloader.coverage(it), RoadRouting.isSparse(it))
                 }
             }
         }
@@ -120,6 +154,20 @@ fun RoutesScreen(onBack: () -> Unit) {
                 OutlinedButton(onClick = { Ride.setRoute(null) }, modifier = Modifier.weight(1f).height(52.dp)) { Text("Quitar ruta") }
             }
         }
+        if (!brouterInstalled) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
+                    .padding(start = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Instala BRouter para ajustar rutas a carreteras y calcular cómo llegar al inicio, sin conexión",
+                    fontSize = 12.sp, modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { runCatching { context.startActivity(app.brouter.installIntent()) } }) { Text("Instalar") }
+            }
+        }
         LazyColumn(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(routes, key = { it.file }) { r ->
                 val active = settings.activeRoute == r.file
@@ -136,6 +184,23 @@ fun RoutesScreen(onBack: () -> Unit) {
                         if (active) Text("ACTIVA", color = Good, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         MapStatus(r.coverage, downloads.filter { d -> !d.failed }) {
                             r.coverage.missing.forEach { m -> app.mapDownloader.start(m, settings.mapWifiOnly) }
+                        }
+                        when {
+                            snapping == r.file -> Text("Ajustando a carreteras…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            brouterInstalled -> TextButton(
+                                onClick = {
+                                    snapping = r.file
+                                    scope.launch {
+                                        val msg = snapRouteToRoads(r.file)
+                                        snapping = null
+                                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                        refresh++
+                                    }
+                                },
+                                enabled = snapping == null,
+                                contentPadding = PaddingValues(0.dp),
+                            ) { Text(if (r.sparse) "Va en línea recta: ajustar a carreteras" else "Ajustar a carreteras", fontSize = 13.sp) }
+                            r.sparse -> Text("Va en línea recta entre puntos: instala BRouter para ajustarla a carreteras", fontSize = 12.sp, color = Warn)
                         }
                     }
                     IconButton(onClick = {

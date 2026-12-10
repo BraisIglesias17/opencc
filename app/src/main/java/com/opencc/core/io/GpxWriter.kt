@@ -1,6 +1,7 @@
 package com.opencc.core.io
 
 import com.opencc.core.TrackPoint
+import com.opencc.core.route.RoutePoint
 import java.io.Writer
 
 /**
@@ -38,5 +39,19 @@ object GpxWriter {
         }
         out.write("    </trkseg>\n  </trk>\n</gpx>\n")
         out.flush()
+    }
+
+    /** Ruta (sin tiempos) como track GPX, p. ej. tras ajustarla a carreteras. */
+    fun writeRoute(out: Writer, name: String, points: List<RoutePoint>) {
+        out.write("""<?xml version="1.0" encoding="UTF-8"?>""" + "\n")
+        out.write("""<gpx version="1.1" creator="OpenCC" xmlns="http://www.topografix.com/GPX/1/1">""" + "\n")
+        out.write("  <metadata><name>${escapeXml(name)}</name></metadata>\n")
+        out.write("  <trk>\n    <name>${escapeXml(name)}</name>\n    <trkseg>\n")
+        for (p in points) {
+            out.write("""      <trkpt lat="${fmt(p.lat, 7)}" lon="${fmt(p.lon, 7)}">""")
+            p.ele?.let { out.write("<ele>${fmt(it, 1)}</ele>") }
+            out.write("</trkpt>\n")
+        }
+        out.write("    </trkseg>\n  </trk>\n</gpx>\n")
     }
 }

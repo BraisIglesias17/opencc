@@ -4,7 +4,9 @@ import com.opencc.core.ActivitySummary
 import com.opencc.core.LapStats
 import com.opencc.core.TrackPoint
 import com.opencc.core.io.GpxParser
+import com.opencc.core.io.GpxWriter
 import com.opencc.core.route.Route
+import com.opencc.core.route.RoutePoint
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedWriter
@@ -129,6 +131,16 @@ class ActivityStore(root: File) {
             val parsed = f.inputStream().use(GpxParser::parse)
             Route(parsed.name ?: fileName.removeSuffix(".gpx"), parsed.points)
         }.getOrNull()
+    }
+
+    /** Sustituye el trazado de una ruta guardada (p. ej. ajustado a carreteras) conservando su nombre. */
+    fun replaceRoute(fileName: String, name: String, points: List<RoutePoint>) {
+        val tmp = File(routesDir, "$fileName.tmp")
+        tmp.bufferedWriter().use { GpxWriter.writeRoute(it, name, points) }
+        if (!tmp.renameTo(File(routesDir, fileName))) {
+            tmp.delete()
+            error("No se pudo guardar la ruta")
+        }
     }
 
     fun deleteRoute(fileName: String) {
