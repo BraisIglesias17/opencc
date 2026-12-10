@@ -9,3 +9,6 @@
 # osmdroid
 -keep class org.osmdroid.** { *; }
 -dontwarn org.osmdroid.**
+
+# Interfaz AIDL del servicio de BRouter.
+-keep class btools.routingapp.** { *; }

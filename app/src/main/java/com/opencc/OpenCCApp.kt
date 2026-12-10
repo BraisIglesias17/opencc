@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import com.opencc.data.ActivityStore
+import com.opencc.data.BRouter
 import com.opencc.data.MapDownloader
 import com.opencc.data.OfflineMaps
 import com.opencc.data.Ride
@@ -29,6 +30,8 @@ class OpenCCApp : Application() {
         private set
     lateinit var mapDownloader: MapDownloader
         private set
+    /** Rutas por carretera con la app BRouter (si está instalada). */
+    val brouter by lazy { BRouter(this) }
 
     override fun onCreate() {
         super.onCreate()

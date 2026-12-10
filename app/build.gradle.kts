@@ -43,6 +43,8 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        // Interfaz del servicio de rutas de BRouter (src/main/aidl).
+        aidl = true
     }
 }
 

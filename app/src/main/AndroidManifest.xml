@@ -28,6 +28,11 @@
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.barometer" android:required="false" />
 
+    <!-- Android 11+: permite ver y conectarse a la app BRouter (rutas por carretera offline). -->
+    <queries>
+        <package android:name="btools.routingapp" />
+    </queries>
+
     <application
         android:name=".OpenCCApp"
         android:allowBackup="true"
