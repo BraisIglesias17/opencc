@@ -35,11 +35,12 @@ fun ElevationProfile(
     val minEle = profile.minOf { it.second }
     val maxEle = profile.maxOf { it.second }
     val maxDist = profile.last().first.coerceAtLeast(1.0)
+    // Escala de al menos 20 m para que un perfil llano no se vea como una montaña.
+    val range = (maxEle - minEle).coerceAtLeast(20.0)
     val markerColor = MaterialTheme.colorScheme.primary
     val axisColor = MaterialTheme.colorScheme.onSurfaceVariant
     Box(modifier) {
         Canvas(Modifier.matchParentSize().padding(top = 16.dp, bottom = 4.dp)) {
-            val range = (maxEle - minEle).coerceAtLeast(20.0)
             fun x(d: Double) = (d / maxDist * size.width).toFloat()
             fun y(e: Double) = (size.height - (e - minEle) / range * size.height).toFloat()
             val fill = Path().apply {
@@ -59,7 +60,7 @@ fun ElevationProfile(
             }
         }
         Text(
-            "${maxEle.toInt()} m",
+            "${(minEle + range).toInt()} m",
             Modifier.align(Alignment.TopStart),
             fontSize = 11.sp,
             color = axisColor,
