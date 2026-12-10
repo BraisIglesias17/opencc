@@ -166,4 +166,18 @@ class RideRecorderTest {
         assertTrue("NP ${s.normalizedPower} >= avg", s.normalizedPower!! >= s.avgPower!!)
         assertEquals(300, s.power3s)
     }
+
+    @Test
+    fun altitudeDriftWhileStoppedIsNotElevation() {
+        val r = RideRecorder()
+        r.start(0)
+        // Parado: la altitud GPS baja 40 m mientras se estabiliza.
+        for (i in 0..40) r.onLocation(LocationSample(i * 1000L, 42.0, -8.0, altitude = 727.0 - i, speed = 0.0, accuracy = 5.0))
+        assertEquals(0.0, r.snapshot().ascent, 0.01)
+        assertEquals(0.0, r.snapshot().descent, 0.01)
+        // En marcha una subida real sí cuenta, desde la altitud a la que se arrancó.
+        for (i in 41..80) r.onLocation(LocationSample(i * 1000L, 42.0 + (i - 40) * 0.00005, -8.0, altitude = 687.0 + (i - 40) * 0.5, speed = 5.5, accuracy = 5.0))
+        assertEquals(20.0, r.snapshot().ascent, 3.0)
+        assertEquals(0.0, r.snapshot().descent, 0.01)
+    }
 }

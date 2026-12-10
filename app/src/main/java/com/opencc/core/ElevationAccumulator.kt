@@ -26,4 +26,12 @@ class ElevationAccumulator(private val threshold: Double = 3.0) {
             reference = altitude
         }
     }
+
+    /**
+     * Toma [altitude] como nueva referencia sin sumar nada. Parado, la altitud del GPS deriva
+     * decenas de metros mientras se estabiliza: eso no es desnivel.
+     */
+    fun rebase(altitude: Double) {
+        reference = altitude
+    }
 }

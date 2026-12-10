@@ -279,7 +279,10 @@ class RideRecorder(var config: RecorderConfig = RecorderConfig()) {
         }
         last = s
 
-        (s.gainAltitude ?: s.altitude)?.let { elevation.add(it) }
+        (s.gainAltitude ?: s.altitude)?.let {
+            // Solo cuenta desnivel en marcha (con o sin autopausa activada).
+            if (currentSpeed >= config.autoPauseSpeed) elevation.add(it) else elevation.rebase(it)
+        }
         s.altitude?.let { updateGrade(it) }
 
         if (config.autoLapDistance > 0 && distance - lap.startDistance >= config.autoLapDistance) {

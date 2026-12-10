@@ -58,8 +58,8 @@ data class ActivitySummary(
             var pSum = 0.0; var pN = 0; var pMax = 0
             var cSum = 0.0; var cN = 0
             points.forEachIndexed { i, p ->
-                p.altitude?.let(elevation::add)
                 val v = p.speed ?: 0.0
+                p.altitude?.let { if (v >= autoPauseSpeed) elevation.add(it) else elevation.rebase(it) }
                 if (v > maxSpeed) maxSpeed = v
                 if (i > 0) {
                     val dt = p.time - points[i - 1].time
