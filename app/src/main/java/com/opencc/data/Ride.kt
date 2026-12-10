@@ -168,8 +168,7 @@ object Ride {
             }
             if (added) _trackVersion.value++
         }
-        tracker?.let { _progress.value = it.update(loc.latitude, loc.longitude) }
-        updateApproach(loc.latitude, loc.longitude)
+        updateRoute(loc.latitude, loc.longitude)
         publish()
     }
 
@@ -211,6 +210,27 @@ object Ride {
         }
     }
 
+    /** Actualiza el avance sobre la ruta y, si se va hacia el inicio, sobre ese tramo. */
+    private fun updateRoute(lat: Double, lon: Double) {
+        val t = tracker
+        val main = t?.update(lat, lon)
+        if (t != null && main != null && approachTracker != null) {
+            // Yendo al inicio, el camino puede pasar por encima de la ruta (el final de un
+            // circuito, por ejemplo): eso no es recorrerla. El seguidor no guarda estado hasta
+            // llegar y se muestra la ruta entera por delante.
+            t.reset()
+            _progress.value = main.copy(
+                distanceAlong = 0.0,
+                remainingDistance = t.route.totalDistance,
+                remainingAscent = t.route.totalAscent,
+                segmentIndex = 0,
+            )
+        } else {
+            _progress.value = main
+        }
+        updateApproach(lat, lon, main)
+    }
+
     @Synchronized
     fun setApproach(points: List<RoutePoint>?) {
         approachTracker = points?.takeIf { it.size >= 2 }?.let { RouteTracker(Route("Hasta el inicio", it)) }
@@ -218,17 +238,23 @@ object Ride {
             Approach(t.displayPoints.map { LatLon(it.lat, it.lon) }, t.route.totalDistance)
         }
         val s = _snapshot.value
-        if (s.lat != null && s.lon != null) updateApproach(s.lat, s.lon)
+        if (s.lat != null && s.lon != null) updateRoute(s.lat, s.lon)
     }
 
-    private fun updateApproach(lat: Double, lon: Double) {
+    private fun updateApproach(lat: Double, lon: Double, main: RouteProgress?) {
         val t = approachTracker ?: return
         val p = t.update(lat, lon)
-        val main = _progress.value
-        // Se da por llegado al acercarse al final del tramo o al entrar en la ruta.
-        if (p.remainingDistance < APPROACH_ARRIVED || (main != null && main.distanceFromRoute < APPROACH_ARRIVED)) {
+        // Se da por llegado al alcanzar el inicio, o si el ciclista deja el camino propuesto y
+        // entra en la ruta por otro sitio (decide unirse a ella a mitad).
+        val start = tracker?.route?.points?.firstOrNull()
+        val arrived = p.remainingDistance < APPROACH_ARRIVED ||
+            (start != null && Geo.distance(lat, lon, start.lat, start.lon) < APPROACH_ARRIVED)
+        val joinedElsewhere = p.offRoute && main != null && main.distanceFromRoute < APPROACH_ARRIVED
+        if (arrived || joinedElsewhere) {
             approachTracker = null
             _approach.value = null
+            // Desde la salida se empieza por el principio (en un circuito, inicio y final coinciden).
+            if (arrived) tracker?.let { _progress.value = it.update(lat, lon) }
         } else {
             _approach.value = _approach.value?.copy(remaining = p.remainingDistance)
         }
