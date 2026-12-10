@@ -12,6 +12,8 @@ val Warn = Color(0xFFFF9800)
 val Bad = Color(0xFFF44336)
 val RouteColor = Color(0xFF2196F3)
 val TrackColor = Color(0xFFE91E63)
+/** Tramo hasta el inicio de la ruta. */
+val ApproachColor = Color(0xFFFF9800)
 
 /** Tema de alto contraste: oscuro (noche/OLED) o claro (mejor legibilidad al sol en LCD). */
 @Composable

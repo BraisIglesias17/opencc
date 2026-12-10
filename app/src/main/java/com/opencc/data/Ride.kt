@@ -13,6 +13,8 @@ import com.opencc.core.RideSnapshot
 import com.opencc.core.RideStatus
 import com.opencc.core.SensorValues
 import com.opencc.core.route.Route
+import com.opencc.core.route.RoadRouting
+import com.opencc.core.route.RoutePoint
 import com.opencc.core.route.RouteProgress
 import com.opencc.core.route.RouteTracker
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,10 +23,18 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class LatLon(val lat: Double, val lon: Double)
 
+/** Tramo por carretera desde donde está el ciclista hasta el inicio de la ruta. */
+data class Approach(val display: List<LatLon>, val remaining: Double)
+
 /**
  * Estado central de la salida en curso. Lo alimenta [com.opencc.recording.RecordingService]
  * y lo observa la interfaz.
  */
+/** Distancia (m) al inicio a partir de la cual se ofrece la ruta hasta él. */
+private const val APPROACH_MIN_DISTANCE = 150.0
+/** A menos de esta distancia (m) del inicio o de la ruta se da por llegado. */
+private const val APPROACH_ARRIVED = 30.0
+
 object Ride {
     private lateinit var store: ActivityStore
     private lateinit var settings: SettingsRepository
@@ -32,6 +42,7 @@ object Ride {
     private val recorder = RideRecorder()
     private val fusion = AltitudeFusion()
     private var tracker: RouteTracker? = null
+    private var approachTracker: RouteTracker? = null
     private var smoothedBaro: Double? = null
     private var smoothedGpsAlt: Double? = null
 
@@ -43,6 +54,13 @@ object Ride {
 
     private val _progress = MutableStateFlow<RouteProgress?>(null)
     val progress: StateFlow<RouteProgress?> = _progress.asStateFlow()
+
+    private val _approach = MutableStateFlow<Approach?>(null)
+    /** Ruta hasta el inicio mientras se va hacia él; null si no hay. */
+    val approach: StateFlow<Approach?> = _approach.asStateFlow()
+
+    private val _approachComputing = MutableStateFlow(false)
+    val approachComputing: StateFlow<Boolean> = _approachComputing.asStateFlow()
 
     private val track = ArrayList<LatLon>()
     private val _trackVersion = MutableStateFlow(0)
@@ -89,6 +107,7 @@ object Ride {
         routeDisplay = tracker?.displayPoints?.map { LatLon(it.lat, it.lon) }
         _route.value = r
         _progress.value = null
+        setApproach(null)
         if (persist) settings.update { it.copy(activeRoute = if (r != null) fileName else null) }
         val s = _snapshot.value
         if (tracker != null && s.lat != null && s.lon != null) _progress.value = tracker!!.update(s.lat, s.lon)
@@ -139,7 +158,69 @@ object Ride {
             if (added) _trackVersion.value++
         }
         tracker?.let { _progress.value = it.update(loc.latitude, loc.longitude) }
+        updateApproach(loc.latitude, loc.longitude)
         publish()
+    }
+
+    // ---------- Ruta hasta el inicio ----------
+
+    /**
+     * True si tiene sentido calcular cómo llegar al inicio: hay ruta y posición, se está lejos
+     * de la salida y fuera del trazado (si ya se está sobre la ruta, se sigue desde ahí).
+     */
+    fun needsApproach(): Boolean {
+        val r = _route.value ?: return false
+        val s = _snapshot.value
+        val lat = s.lat ?: return false
+        val lon = s.lon ?: return false
+        val start = r.points.first()
+        val p = _progress.value
+        return Geo.distance(lat, lon, start.lat, start.lon) > APPROACH_MIN_DISTANCE &&
+            (p == null || p.distanceFromRoute > settings.current.offRouteMeters)
+    }
+
+    /** Calcula con BRouter la ruta hasta el inicio. Devuelve un mensaje de error, o null si ha ido bien. */
+    suspend fun routeToStart(brouter: BRouter): String? {
+        val r = _route.value ?: return "No hay ninguna ruta activa"
+        val s = _snapshot.value
+        if (s.lat == null || s.lon == null) return "Esperando señal GPS"
+        if (_approachComputing.value) return null
+        _approachComputing.value = true
+        try {
+            return when (val res = brouter.route(listOf(RoutePoint(s.lat, s.lon), r.points.first()))) {
+                is RoadRouting.Result.Ok -> {
+                    // La ruta puede haber cambiado mientras se calculaba.
+                    if (_route.value === r) setApproach(res.points)
+                    null
+                }
+                is RoadRouting.Result.Error -> res.message
+            }
+        } finally {
+            _approachComputing.value = false
+        }
+    }
+
+    @Synchronized
+    fun setApproach(points: List<RoutePoint>?) {
+        approachTracker = points?.takeIf { it.size >= 2 }?.let { RouteTracker(Route("Hasta el inicio", it)) }
+        _approach.value = approachTracker?.let { t ->
+            Approach(t.displayPoints.map { LatLon(it.lat, it.lon) }, t.route.totalDistance)
+        }
+        val s = _snapshot.value
+        if (s.lat != null && s.lon != null) updateApproach(s.lat, s.lon)
+    }
+
+    private fun updateApproach(lat: Double, lon: Double) {
+        val t = approachTracker ?: return
+        val p = t.update(lat, lon)
+        val main = _progress.value
+        // Se da por llegado al acercarse al final del tramo o al entrar en la ruta.
+        if (p.remainingDistance < APPROACH_ARRIVED || (main != null && main.distanceFromRoute < APPROACH_ARRIVED)) {
+            approachTracker = null
+            _approach.value = null
+        } else {
+            _approach.value = _approach.value?.copy(remaining = p.remainingDistance)
+        }
     }
 
     @Synchronized

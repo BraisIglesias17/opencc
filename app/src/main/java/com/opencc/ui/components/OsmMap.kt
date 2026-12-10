@@ -1,6 +1,7 @@
 package com.opencc.ui.components
 
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -20,6 +21,7 @@ import org.osmdroid.mapsforge.MapsForgeTileProvider
 import org.osmdroid.mapsforge.MapsForgeTileSource
 import org.osmdroid.tileprovider.MapTileProviderBasic
 import org.osmdroid.tileprovider.util.SimpleRegisterReceiver
+import com.opencc.ui.theme.ApproachColor
 import com.opencc.ui.theme.RouteColor
 import com.opencc.ui.theme.TrackColor
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
@@ -43,6 +45,7 @@ fun OsmMap(
     position: LatLon? = null,
     follow: Boolean = true,
     zoom: Double = 16.0,
+    approach: List<LatLon>? = null,
 ) {
     val context = LocalContext.current
     val app = OpenCCApp.instance
@@ -96,7 +99,7 @@ fun OsmMap(
 
     // clipToBounds: sin él, el MapView pinta fuera de su hueco y tapa la barra superior.
     AndroidView(factory = { map }, modifier = modifier.clipToBounds()) { m ->
-        holder.update(m, route, track, position, follow)
+        holder.update(m, route, track, position, follow, approach)
     }
 }
 
@@ -107,12 +110,28 @@ private class OverlayHolder {
     var offlineSource: MapsForgeTileSource? = null
     private var routeLine: Polyline? = null
     private var routeRef: List<LatLon>? = null
+    private var approachLine: Polyline? = null
+    private var approachRef: List<LatLon>? = null
     private var trackLine: Polyline? = null
     private var trackSize = -1
     private val marker = PositionOverlay()
     private var fitted = false
 
-    fun update(map: MapView, route: List<LatLon>?, track: List<LatLon>, position: LatLon?, follow: Boolean) {
+    fun update(map: MapView, route: List<LatLon>?, track: List<LatLon>, position: LatLon?, follow: Boolean, approach: List<LatLon>?) {
+        if (approach !== approachRef) {
+            approachLine?.let { map.overlays.remove(it) }
+            // Tramo hasta el inicio: discontinuo y de otro color para no confundirlo con la ruta.
+            approachLine = approach?.let { pts ->
+                Polyline(map).apply {
+                    setPoints(pts.map { GeoPoint(it.lat, it.lon) })
+                    outlinePaint.color = ApproachColor.toArgb()
+                    outlinePaint.strokeWidth = 10f
+                    outlinePaint.strokeCap = Paint.Cap.ROUND
+                    outlinePaint.pathEffect = DashPathEffect(floatArrayOf(24f, 18f), 0f)
+                }
+            }?.also { map.overlays.add(it) }
+            approachRef = approach
+        }
         if (route !== routeRef) {
             routeLine?.let { map.overlays.remove(it) }
             routeLine = route?.let { pts ->

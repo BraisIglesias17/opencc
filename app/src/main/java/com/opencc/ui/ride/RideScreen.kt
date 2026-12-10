@@ -3,6 +3,7 @@ package com.opencc.ui.ride
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,6 +44,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +59,7 @@ import com.opencc.OpenCCApp
 import com.opencc.core.ActivitySummary
 import com.opencc.core.RideSnapshot
 import com.opencc.core.RideStatus
+import com.opencc.data.Approach
 import com.opencc.data.LatLon
 import com.opencc.data.Ride
 import com.opencc.sensors.SensorType
@@ -67,10 +70,12 @@ import com.opencc.ui.components.AutoSizeValue
 import com.opencc.ui.components.ElevationProfile
 import com.opencc.ui.components.OsmMap
 import com.opencc.ui.components.downsample
+import com.opencc.ui.theme.ApproachColor
 import com.opencc.ui.theme.Bad
 import com.opencc.ui.theme.Good
 import com.opencc.ui.theme.Warn
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -82,7 +87,16 @@ fun RideScreen(onMenu: () -> Unit, onSaved: (ActivitySummary) -> Unit) {
     val progress by Ride.progress.collectAsStateWithLifecycle()
     val route by Ride.route.collectAsStateWithLifecycle()
     val settings by app.settings.settings.collectAsStateWithLifecycle()
+    val approach by Ride.approach.collectAsStateWithLifecycle()
+    val approachComputing by Ride.approachComputing.collectAsStateWithLifecycle()
     val ctx = FieldContext(ride, progress, System.currentTimeMillis())
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val goToStart: () -> Unit = {
+        scope.launch {
+            Ride.routeToStart(app.brouter)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+        }
+    }
 
     var editing by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var confirmStop by remember { mutableStateOf(false) }
@@ -93,16 +107,19 @@ fun RideScreen(onMenu: () -> Unit, onSaved: (ActivitySummary) -> Unit) {
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         StatusBar(ride, onMenu)
-        if (progress?.offRoute == true) {
-            Box(Modifier.fillMaxWidth().background(Bad).padding(4.dp), contentAlignment = Alignment.Center) {
-                Text("FUERA DE RUTA · ${DataField.int(progress?.distanceFromRoute)} m", color = Color.White, fontWeight = FontWeight.Bold)
-            }
+        val a = approach
+        when {
+            a != null -> Banner(ApproachColor, "HACIA EL INICIO · ${DataField.km(a.remaining)} km")
+            approachComputing -> Banner(ApproachColor, "Calculando ruta hasta el inicio…")
+            progress?.offRoute == true -> Banner(Bad, "FUERA DE RUTA · ${DataField.int(progress?.distanceFromRoute)} m", Color.White)
         }
         HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 0) { index ->
             when {
                 index < pages.size -> DataPageView(pages[index], ctx) { field -> editing = index to field }
                 index == pages.size -> ProfilePage(ctx)
-                else -> MapPage(ride, route != null)
+                else -> MapPage(ride, route != null, approach, onGoToStart = goToStart.takeIf {
+                    !approachComputing && approach == null && app.brouter.isInstalled() && Ride.needsApproach()
+                })
             }
         }
         val activeRoute = route
@@ -119,7 +136,11 @@ fun RideScreen(onMenu: () -> Unit, onSaved: (ActivitySummary) -> Unit) {
         PageDots(pageCount, pager.currentPage, if (pager.currentPage < pages.size) pages[pager.currentPage].title else if (pager.currentPage == pages.size) "Perfil" else "Mapa")
         ControlBar(
             status = ride.status,
-            onStart = Ride::start,
+            onStart = {
+                Ride.start()
+                // Lejos de la salida de la ruta: se calcula el camino hasta ella por carretera.
+                if (Ride.needsApproach() && app.brouter.isInstalled()) goToStart()
+            },
             onPause = Ride::pause,
             onResume = Ride::resume,
             onLap = Ride::lap,
@@ -289,7 +310,14 @@ private fun ProfilePage(ctx: FieldContext) {
 }
 
 @Composable
-private fun MapPage(ride: RideSnapshot, hasRoute: Boolean) {
+private fun Banner(color: Color, text: String, textColor: Color = Color.Black) {
+    Box(Modifier.fillMaxWidth().background(color).padding(4.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = textColor, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun MapPage(ride: RideSnapshot, hasRoute: Boolean, approach: Approach?, onGoToStart: (() -> Unit)?) {
     val route by Ride.route.collectAsStateWithLifecycle()
     val version by Ride.trackVersion.collectAsStateWithLifecycle()
     val routePts = remember(route) { Ride.routeDisplay }
@@ -297,7 +325,14 @@ private fun MapPage(ride: RideSnapshot, hasRoute: Boolean) {
     var follow by remember { mutableStateOf(true) }
     Box(Modifier.fillMaxSize()) {
         val pos = if (ride.lat != null && ride.lon != null) LatLon(ride.lat, ride.lon) else null
-        OsmMap(Modifier.fillMaxSize(), route = routePts, track = track, position = pos, follow = follow)
+        OsmMap(Modifier.fillMaxSize(), route = routePts, track = track, position = pos, follow = follow, approach = approach?.display)
+        if (onGoToStart != null) {
+            Button(
+                onClick = onGoToStart,
+                modifier = Modifier.align(Alignment.TopStart).padding(top = 40.dp, start = 8.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = ApproachColor, contentColor = Color.Black),
+            ) { Text("Ir al inicio", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        }
         Button(
             onClick = { follow = !follow },
             modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
@@ -309,7 +344,10 @@ private fun MapPage(ride: RideSnapshot, hasRoute: Boolean) {
         ) {
             Text("${DataField.kmh(ride.speed)} km/h", fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Text("${DataField.km(ride.distance)} km", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            if (hasRoute) Text("${Ride.progress.value?.let { DataField.km(it.remainingDistance) } ?: "--"} km ⟶", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            when {
+                approach != null -> Text("${DataField.km(approach.remaining)} km al inicio", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = ApproachColor)
+                hasRoute -> Text("${Ride.progress.value?.let { DataField.km(it.remainingDistance) } ?: "--"} km ⟶", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            }
         }
     }
 }

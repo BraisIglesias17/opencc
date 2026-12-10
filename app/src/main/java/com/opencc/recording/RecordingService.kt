@@ -96,7 +96,8 @@ class RecordingService : LifecycleService(), SensorEventListener {
         }
         lifecycleScope.launch {
             Ride.progress.map { it?.offRoute == true }.distinctUntilChanged().collect { off ->
-                if (off && app.settings.current.offRouteAlert) alert()
+                // Yendo hacia el inicio se está fuera de la ruta a propósito: no se avisa.
+                if (off && Ride.approach.value == null && app.settings.current.offRouteAlert) alert()
             }
         }
         lifecycleScope.launch {
