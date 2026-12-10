@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opencc.OpenCCApp
 import com.opencc.core.ActivitySummary
+import com.opencc.core.Heading
 import com.opencc.core.RideSnapshot
 import com.opencc.core.RideStatus
 import com.opencc.data.Approach
@@ -69,6 +70,7 @@ import com.opencc.ui.FieldContext
 import com.opencc.ui.components.AutoSizeValue
 import com.opencc.ui.components.ElevationProfile
 import com.opencc.ui.components.OsmMap
+import com.opencc.ui.components.rememberCompassHeading
 import com.opencc.ui.components.downsample
 import com.opencc.ui.theme.ApproachColor
 import com.opencc.ui.theme.Bad
@@ -325,7 +327,9 @@ private fun MapPage(ride: RideSnapshot, hasRoute: Boolean, approach: Approach?, 
     var follow by remember { mutableStateOf(true) }
     Box(Modifier.fillMaxSize()) {
         val pos = if (ride.lat != null && ride.lon != null) LatLon(ride.lat, ride.lon) else null
-        OsmMap(Modifier.fillMaxSize(), route = routePts, track = track, position = pos, follow = follow, approach = approach?.display)
+        val compass by rememberCompassHeading(pos)
+        val heading = Heading.choose(ride.bearing, ride.speed, compass)
+        OsmMap(Modifier.fillMaxSize(), route = routePts, track = track, position = pos, follow = follow, approach = approach?.display, heading = heading)
         if (onGoToStart != null) {
             Button(
                 onClick = onGoToStart,

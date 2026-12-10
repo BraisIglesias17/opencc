@@ -3,6 +3,7 @@ package com.opencc.ui.components
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.Path
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +47,8 @@ fun OsmMap(
     follow: Boolean = true,
     zoom: Double = 16.0,
     approach: List<LatLon>? = null,
+    /** Hacia dónde va la bici (grados desde el norte); null dibuja solo un punto. */
+    heading: Double? = null,
 ) {
     val context = LocalContext.current
     val app = OpenCCApp.instance
@@ -99,7 +102,7 @@ fun OsmMap(
 
     // clipToBounds: sin él, el MapView pinta fuera de su hueco y tapa la barra superior.
     AndroidView(factory = { map }, modifier = modifier.clipToBounds()) { m ->
-        holder.update(m, route, track, position, follow, approach)
+        holder.update(m, route, track, position, follow, approach, heading)
     }
 }
 
@@ -117,7 +120,7 @@ private class OverlayHolder {
     private val marker = PositionOverlay()
     private var fitted = false
 
-    fun update(map: MapView, route: List<LatLon>?, track: List<LatLon>, position: LatLon?, follow: Boolean, approach: List<LatLon>?) {
+    fun update(map: MapView, route: List<LatLon>?, track: List<LatLon>, position: LatLon?, follow: Boolean, approach: List<LatLon>?, heading: Double?) {
         if (approach !== approachRef) {
             approachLine?.let { map.overlays.remove(it) }
             // Tramo hasta el inicio: discontinuo y de otro color para no confundirlo con la ruta.
@@ -157,6 +160,7 @@ private class OverlayHolder {
         map.overlays.remove(marker)
         map.overlays.add(marker) // siempre encima
         marker.point = position?.let { GeoPoint(it.lat, it.lon) }
+        marker.heading = heading
         if (follow && position != null) {
             map.controller.setCenter(GeoPoint(position.lat, position.lon))
         } else if (!fitted) {
@@ -173,21 +177,42 @@ private class OverlayHolder {
     }
 }
 
-/** Punto de posición actual. */
+/** Posición actual: flecha orientada hacia donde va la bici, o un punto si no se sabe el rumbo. */
 private class PositionOverlay : Overlay() {
     var point: GeoPoint? = null
+    var heading: Double? = null
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(255, 193, 7) }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.BLACK
         style = Paint.Style.STROKE
         strokeWidth = 5f
+        strokeJoin = Paint.Join.ROUND
+    }
+    /** Flecha de navegación apuntando hacia arriba (norte), centrada en el origen. */
+    private val arrow = Path().apply {
+        moveTo(0f, -30f)
+        lineTo(22f, 22f)
+        lineTo(0f, 10f)
+        lineTo(-22f, 22f)
+        close()
     }
 
     override fun draw(c: Canvas, osmv: MapView, shadow: Boolean) {
         if (shadow) return
         val p = point ?: return
         val px = osmv.projection.toPixels(p, null)
-        c.drawCircle(px.x.toFloat(), px.y.toFloat(), 18f, fill)
-        c.drawCircle(px.x.toFloat(), px.y.toFloat(), 18f, stroke)
+        val h = heading
+        if (h == null) {
+            c.drawCircle(px.x.toFloat(), px.y.toFloat(), 18f, fill)
+            c.drawCircle(px.x.toFloat(), px.y.toFloat(), 18f, stroke)
+            return
+        }
+        c.save()
+        c.translate(px.x.toFloat(), px.y.toFloat())
+        // osmdroid ya entrega el lienzo con el norte hacia arriba (aunque el mapa esté girado).
+        c.rotate(h.toFloat())
+        c.drawPath(arrow, fill)
+        c.drawPath(arrow, stroke)
+        c.restore()
     }
 }
