@@ -113,7 +113,16 @@ fun RideScreen(onMenu: () -> Unit, onSaved: (ActivitySummary) -> Unit) {
         when {
             a != null -> Banner(ApproachColor, "HACIA EL INICIO · ${DataField.km(a.remaining)} km")
             approachComputing -> Banner(ApproachColor, "Calculando ruta hasta el inicio…")
-            progress?.offRoute == true -> Banner(Bad, "FUERA DE RUTA · ${DataField.int(progress?.distanceFromRoute)} m", Color.White)
+            progress?.offRoute == true -> {
+                val d = progress?.distanceFromRoute ?: 0.0
+                if (ride.status == RideStatus.IDLE) {
+                    // Sin grabar no es una alerta: solo indica dónde queda la ruta.
+                    val dist = if (d < 1000) "${DataField.int(d)} m" else "${DataField.km(d)} km"
+                    Banner(MaterialTheme.colorScheme.surfaceVariant, "Ruta a $dist", MaterialTheme.colorScheme.onSurface)
+                } else {
+                    Banner(Bad, "FUERA DE RUTA · ${DataField.int(d)} m", Color.White)
+                }
+            }
         }
         HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 0) { index ->
             when {

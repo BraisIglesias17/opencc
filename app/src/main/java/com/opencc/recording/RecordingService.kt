@@ -113,8 +113,9 @@ class RecordingService : LifecycleService(), SensorEventListener {
         }
         lifecycleScope.launch {
             Ride.progress.map { it?.offRoute == true }.distinctUntilChanged().collect { off ->
-                // Yendo hacia el inicio se está fuera de la ruta a propósito: no se avisa.
-                if (off && Ride.approach.value == null && app.settings.current.offRouteAlert) alert()
+                // Solo se avisa grabando, y no yendo hacia el inicio (se está fuera a propósito).
+                val recording = Ride.snapshot.value.status == RideStatus.RECORDING
+                if (off && recording && Ride.approach.value == null && app.settings.current.offRouteAlert) alert()
             }
         }
         lifecycleScope.launch {
