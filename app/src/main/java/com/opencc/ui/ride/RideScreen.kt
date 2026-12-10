@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -244,8 +245,9 @@ private fun DataPageView(page: DataPage, ctx: FieldContext, onEdit: (Int) -> Uni
 private fun FieldCell(field: DataField, ctx: FieldContext, modifier: Modifier, big: Boolean = false, onLongPress: () -> Unit) {
     Column(modifier.combinedClickable(onClick = {}, onLongClick = onLongPress).padding(horizontal = 4.dp, vertical = 2.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(field.label.uppercase(), fontSize = if (big) 13.sp else 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.weight(1f))
-            if (field.unit.isNotEmpty()) Text(field.unit, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(field.label.uppercase(), fontSize = if (big) 13.sp else 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            // Separación fija: en celdas estrechas la etiqueta se recorta con "…" sin pegarse a la unidad.
+            if (field.unit.isNotEmpty()) Text(field.unit, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
         }
         val value = field.value(ctx)
         val color = when {
